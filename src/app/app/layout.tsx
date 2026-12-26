@@ -1,0 +1,32 @@
+import { sep } from "@/core/format";
+import type { ReactNode } from "react";
+import { logoutAction } from "@/app/actions";
+import { Shell, type NavGroup } from "@/components/shell";
+import { PasswordForm } from "@/components/password";
+import { Card } from "@/components/ui";
+import { can } from "@/server/core";
+import { unreadCount } from "@/server/inbox";
+import { ROLES } from "@/server/reference";
+import { DEMO, hotelPage } from "@/server/web";
+export default async function HotelLayout({ children }: { children: ReactNode }) {
+  const { a, d, t, lang } = await hotelPage(null, { anyStatus: true });
+  const ok = a.hotelStatus === "verified";
+  const unread = await unreadCount(d, a);
+  const waiting = ok && can(a, "offer.manage") ? (await d.one("select count(*) n from referral_recipients rr join referral_requests r on r.id=rr.referral_id where rr.hotel_id=$1 and rr.status in ('sent','viewed') and r.status in ('searching','offers_received','sent_to_guest')", [a.hotelId])).n : 0;
+  const todo = ok ? (await d.one("select count(*) n from bookings where receiving_hotel_id=$1 and status in ('pending_availability','paid')", [a.hotelId])).n : 0;
+  const pick = (xs: (NavGroup["items"][number] | false)[]) => xs.filter((x) => !!x) as NavGroup["items"];
+  const nav: NavGroup[] = [
+    { title: t("نظرة عامة", "Overview"), items: pick([{ href: "/app", label: t("نظرة عامة", "Overview") }]) },
+    { title: t("ضيوف أُحيلهم", "Guests I refer"), copy: "refer", items: ok ? pick([can(a, "referral.create") && { href: "/app/referrals/new", label: t("إحالة جديدة", "New referral") }, can(a, "referral.view") && { href: "/app/referrals", label: t("طلبات الإحالة", "Referral requests") }]) : [] },
+    { title: t("ضيوف أستقبلهم", "Guests I receive"), copy: "host", items: ok ? pick([can(a, "offer.manage") && { href: "/app/inbox", label: t("الطلبات الواردة", "Incoming requests"), badge: waiting }, can(a, "offer.manage") && { href: "/app/offers", label: t("عروضي", "My offers") }]) : [] },
+    { title: t("الحجوزات والشركاء", "Bookings and partners"), items: ok ? pick([can(a, "booking.view") && { href: "/app/bookings", label: t("الحجوزات", "Bookings"), badge: todo }, can(a, "partner.view") && { href: "/app/partners", label: t("الفنادق الشريكة", "Partner hotels") }]) : [] },
+    { title: t("المالية", "Finance"), items: ok ? pick([can(a, "finance.view") && { href: "/app/commissions", label: t("العمولات", "Commissions") }, can(a, "finance.view") && { href: "/app/reports", label: t("التقارير المالية", "Financial reports") }]) : [] },
+    { title: t("الفندق", "Hotel"), items: pick([{ href: "/app/profile", label: t("ملف الفندق", "Hotel profile") }, can(a, "staff.manage") && { href: "/app/staff", label: t("الموظفون والصلاحيات", "Staff and permissions") }, { href: "/app/settings", label: t("الإعدادات", "Settings") }]) },
+  ];
+  const role = ROLES.find((r) => r[0] === a.role)!;
+  return (
+    <Shell nav={nav} name={a.hotelName![lang]} sub={`${a.name}${sep(lang)}${lang === "ar" ? role[2] : role[3]}`} unread={unread} bell="/app/notifications" logout={logoutAction} demo={DEMO()} cta={ok && can(a, "referral.create") ? { href: "/app/referrals/new", label: t("إحالة جديدة", "New referral"), short: t("إحالة", "Refer") } : undefined}>
+      {a.mustChange ? <Card className="mx-auto mt-10 max-w-md p-6"><h1 className="mb-1 text-2xl">{t("اختر كلمة مرور جديدة", "Choose a new password")}</h1><p className="mb-5 text-sm text-muted">{t("دخلت بكلمة مرور مؤقتة. غيّرها لتتابع.", "You signed in with a temporary password. Change it to continue.")}</p><PasswordForm /></Card> : children}
+    </Shell>
+  );
+}

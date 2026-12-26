@@ -1,0 +1,157 @@
+@import "tailwindcss";
+@import "@fontsource-variable/alyamama/index.css";
+@import "@fontsource-variable/beiruti/index.css";
+@import "leaflet/dist/leaflet.css";
+
+/* The identity is a voucher book, printed the way formal papers are: aubergine ink, brass for numbers, and pale paper.
+   The tint of the paper says whose copy it is: lilac for the hotel that refers, slate for the hotel that receives,
+   champagne for the platform, white for the guest. Each tint has an edge colour that carries it on white. */
+@theme {
+  --color-ground: #f8f6f9;
+  --color-surface: #ffffff;
+  --color-ink: #1e1626;
+  --color-muted: #655871;
+  --color-line: #ddd5e3;
+  --color-line-strong: #9585a3;
+  --color-brand: #452a5c;
+  --color-brand-deep: #2a1839;
+  --color-brand-tint: #eee8f2;
+  --color-refer: #e9e1ee;
+  --color-refer-soft: #f7f3f9;
+  --color-refer-edge: #7a5692;
+  --color-host: #dde5e8;
+  --color-host-soft: #f3f6f7;
+  --color-host-edge: #47707d;
+  --color-office: #efe6d2;
+  --color-office-soft: #fbf7ee;
+  --color-office-edge: #b0873c;
+  --color-brass: #cba560;
+  --color-serial: #7f5a14;
+  --color-good: #1c6446;
+  --color-good-tint: #e2efe8;
+  --color-bad: #9a1d3a;
+  --color-bad-tint: #f8e6ea;
+  --color-wait: #7a5310;
+  --color-wait-tint: #f8efdb;
+  --color-info: #452a5c;
+  --color-info-tint: #eee8f2;
+  --font-sans: "Beiruti Variable", "Segoe UI", Tahoma, sans-serif;
+  --font-display: "Alyamama Variable", "Beiruti Variable", Tahoma, serif;
+  --text-2xs: 0.84rem;
+  --text-2xs--line-height: 1.3;
+  --text-xs: 0.92rem;
+  --text-xs--line-height: 1.4;
+  --text-sm: 1.03rem;
+  --text-sm--line-height: 1.5;
+  --text-base: 1.13rem;
+  --text-base--line-height: 1.55;
+  --text-lg: 1.25rem;
+  --text-lg--line-height: 1.5;
+  --radius-*: initial;
+}
+/* Browsers snap a 1.5px border to whole device pixels, so everything that must line up with one uses --rule. */
+:root { --rule: 1px; }
+@media (min-resolution: 1.5dppx) { :root { --rule: 1.5px; } }
+:root { --copy: var(--color-brand-tint); --copy-soft: var(--color-ground); --edge: var(--color-line-strong); }
+.copy-refer { --copy: var(--color-refer); --copy-soft: var(--color-refer-soft); --edge: var(--color-refer-edge); }
+.copy-host { --copy: var(--color-host); --copy-soft: var(--color-host-soft); --edge: var(--color-host-edge); }
+.copy-office { --copy: var(--color-office); --copy-soft: var(--color-office-soft); --edge: var(--color-office-edge); }
+.copy-white { --copy: #fff; --copy-soft: var(--color-ground); }
+
+@layer base {
+  .grid > * { min-width: 0; }
+  * { border-color: var(--color-line); }
+  html { -webkit-text-size-adjust: 100%; scroll-padding-top: 5rem; background: #fff; }
+  body { background: var(--color-surface); color: var(--color-ink); font-family: var(--font-sans); font-size: 1.13rem; line-height: 1.55; -webkit-font-smoothing: antialiased; overflow-x: clip; }
+  h1, h2, h3 { font-family: var(--font-display); font-weight: 700; line-height: 1.25; color: var(--color-brand); text-wrap: balance; }
+  button, [role="button"], summary { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+  :focus-visible { outline: 3px solid var(--color-serial); outline-offset: 2px; }
+  ::selection { background: var(--color-office); color: var(--color-ink); }
+  input, select, textarea { font: inherit; }
+  /* Drawn here so a tick looks the same on every device. */
+  input[type="checkbox"], input[type="radio"] { appearance: none; display: inline-grid; place-items: center; width: 1.25rem; height: 1.25rem; margin: 0; flex: none; border: 1.5px solid var(--color-brand); background: #fff; cursor: pointer; }
+  input[type="radio"] { border-radius: 50%; }
+  input[type="checkbox"]:checked { background: var(--color-brand) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23fff' stroke-width='2.6'%3E%3Cpath d='m4 10.500 4 4 8-9'/%3E%3C/svg%3E") center / 100% no-repeat; }
+  input[type="radio"]:checked { background: radial-gradient(circle, var(--color-brand) 48%, #fff 52%); }
+  input[type="radio"].on-ink:checked { border-color: #fff; background: radial-gradient(circle, #fff 46%, var(--color-brand) 51%); }
+  input[type="checkbox"]:disabled, input[type="radio"]:disabled { opacity: 0.45; }
+  input[type="number"] { appearance: textfield; }
+  input::-webkit-outer-spin-button, input::-webkit-inner-spin-button, input[type="search"]::-webkit-search-cancel-button { appearance: none; margin: 0; }
+  input[type="number"], input[type="tel"], input[type="email"], input[type="url"], input[type="password"] { font-variant-numeric: tabular-nums; }
+  summary { list-style: none; }
+  summary::-webkit-details-marker { display: none; }
+}
+@layer components {
+  .field { @apply block w-full min-h-12 border-[1.5px] border-line-strong bg-surface px-3 py-2 text-base text-ink placeholder:text-muted/75; }
+  .field[aria-invalid="true"] { @apply border-bad; }
+  select.field { appearance: none; padding-inline-end: 2.2rem; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23452a5c' stroke-width='1.8'%3E%3Cpath d='m4.500 7.500 5.500 5.500 5.500-5.500'/%3E%3C/svg%3E") no-repeat right 0.55rem center / 1.15rem; }
+  [dir="rtl"] select.field { background-position: left 0.55rem center; }
+
+  /* A box on a printed form: its label is printed in the corner, the answer is written under it. */
+  .cell { @apply relative border-[1.5px] border-line-strong bg-surface px-3 pt-1.5 pb-1.5; }
+  .cell > label { @apply block text-xs font-medium text-brand; }
+  .cell:has(.field:focus-visible) { box-shadow: inset 0 0 0 1.5px var(--color-brand); background: var(--copy-soft); z-index: 1; }
+  .cell .field { @apply min-h-8 border-0 bg-transparent px-0 py-0.5 font-medium; outline: none; }
+  .cell select.field { background-color: transparent; background-position: right 0 center; }
+  [dir="rtl"] .cell select.field { background-position: left 0 center; }
+  .cell[data-invalid="true"] { @apply border-bad; z-index: 1; }
+  /* Neighbouring boxes share one rule, as they do on paper. */
+  .sheet { @apply grid gap-0 ps-(--rule) pt-(--rule); }
+  .sheet > * { margin-inline-start: calc(var(--rule) * -1); margin-top: calc(var(--rule) * -1); }
+  /* Boxes printed edge to edge inside a frame that already has its own rule. */
+  .flush { padding: 0; margin-inline-end: calc(var(--rule) * -1); margin-bottom: calc(var(--rule) * -1); }
+  :not(.sheet) > :is(.cell, .sheet):has(+ :is(.cell, .sheet)) { margin-bottom: 0 !important; }
+  :not(.sheet) > .cell + .cell { margin-top: calc(var(--rule) * -1) !important; }
+  :not(.sheet) > .cell + .sheet { margin-top: calc(var(--rule) * -2) !important; }
+  label.cell { @apply text-xs font-medium text-brand; }
+  .cell .field { @apply text-base text-ink; }
+
+  .num { font-variant-numeric: tabular-nums; }
+  .tbl { @apply w-full text-start text-sm; font-variant-numeric: tabular-nums; }
+  .tbl th { @apply border-e border-b-[1.5px] border-line border-b-line-strong px-4 py-2 text-start text-xs font-semibold whitespace-nowrap text-brand; background: var(--copy-soft); }
+  .tbl td { @apply border-e border-b border-line px-4 py-3 align-middle; }
+  .tbl th:last-child, .tbl td:last-child { @apply border-e-0; }
+  .tbl tbody tr:last-child td { @apply border-b-0; }
+  @media (max-width: 40rem) { .tbl:has(th:nth-child(5)) { min-width: 46rem; } }
+  .tbl tbody tr:hover { background: var(--copy-soft); }
+  .serial { @apply inline-block font-sans text-sm font-bold whitespace-nowrap text-serial; font-variant-numeric: tabular-nums; letter-spacing: 0.05em; }
+
+  /* Paper that runs to both edges of the window. */
+  .bleed { background: var(--copy); box-shadow: 0 0 0 100vmax var(--copy); clip-path: inset(-1px -100vmax); }
+  /* The line under it, in the section's edge colour. An image outset reaches the window edges without widening the page. */
+  .edge { border-bottom: 3px solid transparent; border-image: linear-gradient(var(--edge), var(--edge)) 1 / 0 0 3px / 0 100vmax; }
+  /* A tear line: holes show the colour of whatever lies behind the voucher. */
+  .perf-x { height: 12px; background: radial-gradient(circle at 9px 6px, var(--hole, #fff) 4.4px, transparent 4.9px) 0 0 / 18px 12px repeat-x; }
+  .perf-y { width: 12px; background: radial-gradient(circle at 6px 9px, var(--hole, #fff) 4.4px, transparent 4.9px) 0 0 / 12px 18px repeat-y; }
+  /* Tear notches, cut out of both long edges at --cut. */
+  .notched { --r: 13px; --cut: 50%; mask: radial-gradient(circle var(--r) at var(--cut) 0, #0000 98%, #000) top / 100% 51% no-repeat, radial-gradient(circle var(--r) at var(--cut) 100%, #0000 98%, #000) bottom / 100% 51% no-repeat; }
+  /* Folder tab along the top of a file. */
+  .folder { clip-path: polygon(14px 0, calc(100% - 14px) 0, 100% 100%, 0 100%); }
+  .guilloche { background: currentColor; mask: url("/brand/guilloche.svg") center / max(100%, 1100px) 100% no-repeat; }
+  .wave { height: 14px; background: currentColor; mask: url("/brand/wave.svg") 0 50% / auto 100% repeat-x; }
+  /* A folded part of the form. */
+  .fold { display: flex; align-items: baseline; gap: 0.6rem; }
+  .fold::after { content: "+"; margin-inline-start: auto; font: 600 1.7rem/1 var(--font-sans); color: var(--color-brand); }
+  [open] > .fold::after { content: "−"; }
+  .hatch { background: repeating-linear-gradient(-45deg, var(--color-brand) 0 1.5px, transparent 1.5px 6px); }
+  .stamp { @apply inline-block border-[3px] border-current px-4 pt-0.5 pb-1.5 font-display text-2xl leading-tight font-bold; outline: 1.5px solid currentColor; outline-offset: 3px; rotate: -7deg; }
+}
+.leaflet-container { font-family: var(--font-sans); background: var(--color-brand-tint); }
+.leaflet-container a { color: var(--color-brand); }
+.leaflet-bar a, .leaflet-bar { border-radius: 0 !important; border-color: var(--color-brand) !important; color: var(--color-brand) !important; }
+.leaflet-tile-pane { filter: grayscale(1) contrast(0.92) sepia(0.35) hue-rotate(228deg) saturate(1.5); }
+.leaflet-tooltip { border: 1.5px solid var(--color-brand); border-radius: 0; box-shadow: none; color: var(--color-brand); font-size: 0.95rem; }
+.pin { @apply flex items-center justify-center border-2 border-white text-sm font-bold text-white; }
+
+@keyframes appear { from { opacity: 0; transform: translateY(8px); } }
+@keyframes shimmer { 50% { opacity: 0.45; } }
+@keyframes beat { 0%, 60%, 100% { opacity: 0.25; } 30% { opacity: 1; } }
+@keyframes press { from { opacity: 0; scale: 1.5; } 60% { opacity: 1; scale: 0.97; } }
+@keyframes tear { from { transform: translateX(var(--from, 0)); } }
+.skeleton { background: var(--color-brand-tint); animation: shimmer 1.4s ease-in-out infinite; }
+.beat { animation: beat 1s linear infinite; }
+.pop { animation: appear 0.18s ease-out; }
+.pressed { animation: press 0.45s 0.15s cubic-bezier(.3,.9,.3,1) backwards; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; } }
+@media print { .no-print { display: none !important; } body { background: white; } * { print-color-adjust: exact; -webkit-print-color-adjust: exact; } }

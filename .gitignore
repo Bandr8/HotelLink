@@ -1,0 +1,14 @@
+node_modules
+.next
+data
+dist
+.env
+.env.local
+*.tsbuildinfo
+next-env.d.ts
+test-results
+playwright-report
+.e2e
+.DS_Store
+AGENTS.md
+CLAUDE.md
