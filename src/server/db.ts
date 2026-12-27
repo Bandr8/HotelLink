@@ -76,11 +76,11 @@ export async function openDatabase(target?: string): Promise<Database> {
   return d;
 }
 
-const g = globalThis as unknown as { __hotellink?: Promise<Database> };
+const g = globalThis as unknown as { __nuzullink?: Promise<Database> };
 
 /** One shared handle per process. In demo mode an empty database is filled with labelled demo data. */
 export function db(): Promise<Database> {
-  g.__hotellink ??= (async () => {
+  g.__nuzullink ??= (async () => {
     const d = await openDatabase();
     if (process.env.DEMO_MODE === "1") {
       const { n } = (await d.one<{ n: number }>("select count(*) n from users"))!;
@@ -88,10 +88,10 @@ export function db(): Promise<Database> {
     }
     return d;
   })().catch((e) => {
-    g.__hotellink = undefined;
+    g.__nuzullink = undefined;
     throw e;
   });
-  return g.__hotellink;
+  return g.__nuzullink;
 }
 /** Test hook. */
-export const setDatabase = (d: Database) => void (g.__hotellink = Promise.resolve(d));
+export const setDatabase = (d: Database) => void (g.__nuzullink = Promise.resolve(d));

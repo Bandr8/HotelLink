@@ -32,7 +32,7 @@ function checkStay(v: Stay) {
   if (v.guests_count < v.rooms) fail("few_guests", "عدد الضيوف أقل من عدد الغرف.", "There are fewer guests than rooms.");
 }
 
-/** Rooms not yet committed through HotelLink on the busiest night of the stay. This is an upper bound, not live availability. */
+/** Rooms not yet committed through NuzulLink on the busiest night of the stay. This is an upper bound, not live availability. */
 export const FREE_ROOMS = (rt: string, from: string, to: string, except = "null::uuid") => `greatest(0, ${rt}.total_rooms - coalesce((
   select max(n) from (select sum(ac.rooms) n from generate_series(${from}::date, ${to}::date - 1, interval '1 day') night
     join availability_confirmations ac on ac.room_type_id = ${rt}.id and ac.released_at is null and ac.confirmed_at is not null
@@ -132,7 +132,7 @@ export async function saveReferral(d: Database, a: Actor, raw: unknown, opts: { 
         guest_consent_at=case when $16 then now() end, status=$17, updated_at=now() where id=$1`, [id, ...cols, v.consent, status]);
     } else {
       guestId = (await q.one("insert into guests(hotel_id,name,phone,email) values ($1,$2,$3,$4) returning id", [me.hotelId, v.guest_name, v.guest_phone, v.guest_email || null])).id;
-      code = makeCode("HL");
+      code = makeCode("NL");
       id = (await q.one(
         `insert into referral_requests(code,hotel_id,created_by,guest_id,rooms,guests_count,check_in,check_out,room_kind,budget,budget_basis,city_id,neighborhood_id,radius_km,min_stars,needs,notes,match_mode,guest_consent_at,status)
          values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,case when $19 then now() end,$20) returning id`,

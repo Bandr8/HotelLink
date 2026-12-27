@@ -52,7 +52,7 @@ export default async function Confirmation({ params }: { params: Promise<{ token
             description={<>{policyText(o as any, lang)}. <b>{back === b.total ? t(`ستسترد المبلغ كاملًا: ${money(back, lang)}`, `You get everything back: ${money(back, lang)}`) : back > 0 ? t(`ستسترد ${money(back, lang)} من ${money(b.total, lang)}`, `You get ${money(back, lang)} of ${money(b.total, lang)} back`) : t("لن تسترد أي مبلغ.", "Nothing will be refunded.")}</b></>} />
         )}
       </div>
-      <p className="text-sm text-muted">{t(`احتفظ بهذا الرابط لمتابعة حجزك. أحالك ${n(r, "host")} عبر HotelLink.`, `Keep this link to manage your booking. Referred by ${n(r, "host")} through HotelLink.`)}</p>
+      <p className="text-sm text-muted">{t(`احتفظ بهذا الرابط لمتابعة حجزك. أحالك ${n(r, "host")} عبر NuzulLink.`, `Keep this link to manage your booking. Referred by ${n(r, "host")} through NuzulLink.`)}</p>
     </div>
   );
 }

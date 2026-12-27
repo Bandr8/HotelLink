@@ -41,7 +41,7 @@ export async function notify(q: Db, hotelId: string | null, type: keyof typeof N
   const h = await q.one("select h.email, p.email_notifications from hotels h join hotel_preferences p on p.hotel_id = h.id where h.id = $1", [hotelId]);
   if (!h?.email_notifications) return;
   const t = NOTICE[type](params);
-  await queueEmail(q, h.email, `HotelLink: ${t.ar}`, `${t.ar}\n${t.en}\n\n${process.env.APP_URL ?? ""}${link}`);
+  await queueEmail(q, h.email, `NuzulLink: ${t.ar}`, `${t.ar}\n${t.en}\n\n${process.env.APP_URL ?? ""}${link}`);
 }
 
 export const emailConfigured = () => !!(process.env.RESEND_API_KEY && process.env.EMAIL_FROM);
@@ -58,7 +58,7 @@ export function emailHtml(subject: string, body: string) {
     return `<tr><td dir="${ar ? "rtl" : "ltr"}" align="${ar ? "right" : "left"}" style="padding:12px 28px;border-bottom:1px solid #ddd5e3;color:${ar ? "#1e1626" : "#655871"};font-size:${ar ? 17 : 15}px;line-height:1.7">${esc(l)}</td></tr>`;
   }).join("");
   const strip = ["#7a5692", "#47707d", "#cba560"].map((c) => `<td height="5" style="background:${c};font-size:0;line-height:0;width:33.33%">&nbsp;</td>`).join("");
-  return `<!doctype html><html lang="ar"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${esc(subject)}</title></head><body style="margin:0;background:#f8f6f9"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f8f6f9"><tr><td align="center" style="padding:28px 12px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border:1px solid #9585a3;font-family:Tahoma,Arial,sans-serif"><tr><td style="background:#2a1839;padding:20px 28px;color:#ffffff;font-size:23px;font-weight:bold" align="center" dir="ltr">HotelLink</td></tr><tr><td><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>${strip}</tr></table></td></tr>${rows}<tr><td align="center" style="padding:18px 28px;border-top:1px dashed #9585a3;color:#655871;font-size:13px;line-height:1.7">رسالة آلية من شبكة إحالات الفنادق<br>Automatic message from the hotel referral network</td></tr></table></td></tr></table></body></html>`;
+  return `<!doctype html><html lang="ar"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${esc(subject)}</title></head><body style="margin:0;background:#f8f6f9"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f8f6f9"><tr><td align="center" style="padding:28px 12px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border:1px solid #9585a3;font-family:Tahoma,Arial,sans-serif"><tr><td style="background:#2a1839;padding:20px 28px;color:#ffffff;font-size:23px;font-weight:bold" align="center" dir="ltr">NuzulLink</td></tr><tr><td><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>${strip}</tr></table></td></tr>${rows}<tr><td align="center" style="padding:18px 28px;border-top:1px dashed #9585a3;color:#655871;font-size:13px;line-height:1.7">رسالة آلية من شبكة إحالات الفنادق<br>Automatic message from the hotel referral network</td></tr></table></td></tr></table></body></html>`;
 }
 
 /** Sends queued mail through Resend. Called from the sweep, so a slow provider never blocks a booking. */
@@ -69,7 +69,7 @@ export async function flushEmails(d: Db) {
     try {
       const r = await fetch("https://api.resend.com/emails", {
         method: "POST", signal: AbortSignal.timeout(10_000),
-        headers: { authorization: `Bearer ${process.env.RESEND_API_KEY}`, "content-type": "application/json", "idempotency-key": `hotellink-${m.id}` },
+        headers: { authorization: `Bearer ${process.env.RESEND_API_KEY}`, "content-type": "application/json", "idempotency-key": `nuzullink-${m.id}` },
         body: JSON.stringify({ from: process.env.EMAIL_FROM, to: [m.to_email], subject: m.subject, text: m.body, html: emailHtml(m.subject, m.body) }),
       });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);

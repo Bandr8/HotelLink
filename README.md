@@ -1,6 +1,6 @@
 <div dir="rtl">
 
-# HotelLink
+# NuzulLink
 
 **فندقك ممتلئ؟ لا تخسر الضيف.** شبكة إحالات وحجوزات بين الفنادق في السعودية: يحيل الفندق الممتلئ ضيفه إلى فندق شريك لديه غرف، ويختار الضيف ويدفع من رابط واحد، ويكسب الفندق المُحيل عمولة موثقة بعد اكتمال الإقامة.
 
@@ -49,14 +49,14 @@ DEMO_MODE=1 npm start
 
 <div dir="rtl">
 
-يفتح المتصفح على `http://localhost:3000`. من صفحة «دليل العرض» تدخل بأي حساب تجريبي بضغطة واحدة، وكلمة المرور لكل الحسابات `hotellink-demo`:
+يفتح المتصفح على `http://localhost:3000`. من صفحة «دليل العرض» تدخل بأي حساب تجريبي بضغطة واحدة، وكلمة المرور لكل الحسابات `nuzullink-demo`:
 
 | الحساب | الدور |
 |---|---|
 | `reception@nakheel.demo` | استقبال الفندق المُحيل |
 | `manager@sidra.demo` | مدير الفندق المستقبل |
 | `owner@nakheel.demo` | مالكة الفندق المُحيل |
-| `admin@hotellink.demo` | إدارة المنصة |
+| `admin@nuzullink.demo` | إدارة المنصة |
 
 بدون `DATABASE_URL` تعمل المنصة على PostgreSQL مدمجة (PGlite) داخل مجلد `data`. مع `DATABASE_URL` تستخدم خادم PostgreSQL وتنشئ الجداول تلقائيًا.
 
@@ -98,6 +98,6 @@ npx playwright install chromium && npm run build && npm run e2e
 
 ## الهوية البصرية
 
-الدليل الكامل في [brand/HotelLink-brand-guide.pdf](brand/HotelLink-brand-guide.pdf) وملفات الشعار في [brand/logo](brand/logo). الألوان والقواعد المشتركة في `src/app/globals.css`، والشعار والوردات في `src/components/marks.tsx`. بعد تغييرها شغّل `npm run art` ثم `npm run brand`. الخطان اليمامة وبيروتي مدمجان، ورخصتهما SIL Open Font License.
+الدليل الكامل في [brand/NuzulLink-brand-guide.pdf](brand/NuzulLink-brand-guide.pdf) وملفات الشعار في [brand/logo](brand/logo). الألوان والقواعد المشتركة في `src/app/globals.css`، والشعار والوردات في `src/components/marks.tsx`. بعد تغييرها شغّل `npm run art` ثم `npm run brand`. الخطان اليمامة وبيروتي مدمجان، ورخصتهما SIL Open Font License.
 
 </div>

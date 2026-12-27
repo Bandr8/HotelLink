@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { btn, choose, confirmDialog, login, offer, refer, share, signIn } from "./helpers";
-const NAKHEEL = "reception@nakheel.demo", SIDRA = "manager@sidra.demo", ADMIN = "admin@hotellink.demo";
+const NAKHEEL = "reception@nakheel.demo", SIDRA = "manager@sidra.demo", ADMIN = "admin@nuzullink.demo";
 const pay = async (g: Page, card = "success_mada") => {
   await btn(g, /^ادفع/).click();
   await g.waitForURL(/\/pay\/sandbox\//);
@@ -191,7 +191,7 @@ test("customer and financial data stay with the right people", async ({ browser,
   expect((await request.get("/api/export?type=bookings", { maxRedirects: 0 })).status()).not.toBe(200);
   expect((await request.get("/b/" + "A".repeat(43))).status()).toBe(404);
   expect((await request.post("/api/cron")).status()).toBe(401);
-  await login(anon, "finance@hotellink.demo");
+  await login(anon, "finance@nuzullink.demo");
   await anon.goto("/admin/settings");
   await expect(anon).toHaveURL(/denied=1/);
 });

@@ -10,12 +10,12 @@ import { distanceKm } from "@/core/geo";
  * Labelled, fictional demo data. Every hotel here is invented (hotels.is_demo = true) and all payments are in test mode.
  * History is generated from a fixed random seed with dates relative to today, using the same commission maths as live bookings.
  */
-export const DEMO_PASSWORD = "hotellink-demo";
+export const DEMO_PASSWORD = "nuzullink-demo";
 export const DEMO_USERS = [
   { key: "a", email: "reception@nakheel.demo", ar: "سارة، استقبال فندق نخلة العليا", en: "Sara, reception at Nakhlat Al Olaya", note_ar: "الفندق المُحيل", note_en: "Referring hotel" },
   { key: "b", email: "manager@sidra.demo", ar: "خالد، مدير فندق سدرة السليمانية", en: "Khalid, manager at Sidrat As Sulimaniyah", note_ar: "الفندق المستقبل", note_en: "Receiving hotel" },
   { key: "owner", email: "owner@nakheel.demo", ar: "نورة، مالكة فندق نخلة العليا", en: "Noura, owner of Nakhlat Al Olaya", note_ar: "كل صلاحيات الفندق", note_en: "Full hotel access" },
-  { key: "admin", email: "admin@hotellink.demo", ar: "مدير المنصة", en: "Platform administrator", note_ar: "إدارة HotelLink", note_en: "HotelLink team" },
+  { key: "admin", email: "admin@nuzullink.demo", ar: "مدير المنصة", en: "Platform administrator", note_ar: "إدارة NuzulLink", note_en: "NuzulLink team" },
 ] as const;
 
 type H = [slug: string, ar: string, en: string, stars: number, cat: string, city: string, hood: string, lat: number, lng: number, price: number, rooms: number, amen: string[], owner: string];
@@ -42,8 +42,8 @@ function rng(seed: number) {
 
 export async function seedDemo(d: Database) {
   const hash = await hashPassword(DEMO_PASSWORD);
-  const admin = (await d.one("insert into users(name,email,password_hash,platform_role) values ('مدير المنصة','admin@hotellink.demo',$1,'platform_admin') returning id", [hash])).id;
-  await d.query("insert into users(name,email,password_hash,platform_role) values ('مالية المنصة','finance@hotellink.demo',$1,'platform_finance')", [hash]);
+  const admin = (await d.one("insert into users(name,email,password_hash,platform_role) values ('مدير المنصة','admin@nuzullink.demo',$1,'platform_admin') returning id", [hash])).id;
+  await d.query("insert into users(name,email,password_hash,platform_role) values ('مالية المنصة','finance@nuzullink.demo',$1,'platform_finance')", [hash]);
   await d.query("insert into platform_settings(key,value) values ('allow_early_completion','true'::jsonb) on conflict (key) do update set value=excluded.value");
 
   const ids: Record<string, string> = {}, owners: Record<string, string> = {};
@@ -125,7 +125,7 @@ export async function seedDemo(d: Database) {
         const r = await q.one(
           `insert into referral_requests(code,hotel_id,created_by,guest_id,rooms,guests_count,check_in,check_out,room_kind,budget,budget_basis,city_id,neighborhood_id,radius_km,min_stars,status,guest_consent_at,offers_deadline,submitted_at,sent_to_guest_at,closed_at,created_at,updated_at)
            values ($1,$2,$3,$4,$5,$6,$7,$8,'any',$9,'per_room',$10,$11,25,3,$12,$13,$13::timestamptz + interval '6 hours',$13,$13::timestamptz + interval '1 hour',$13::timestamptz + interval '6 hours',$13,$13) returning id`,
-          [code("HL", n), ids[from], userOf[from], g.id, nRooms, nRooms * 2, checkIn, checkOut, 60000, info[from][5], hood.id, outcome === "refunded" ? "cancelled" : outcome, at]);
+          [code("NL", n), ids[from], userOf[from], g.id, nRooms, nRooms * 2, checkIn, checkOut, 60000, info[from][5], hood.id, outcome === "refunded" ? "cancelled" : outcome, at]);
         // The main demo pair gets the larger share so both dashboards have a story to tell.
         const winner = from === "nakheel" && rand() < 0.5 ? "sidra" : from === "sidra" && rand() < 0.4 ? "nakheel" : targets[Math.floor(rand() * targets.length)];
         for (const to of targets) {
@@ -182,7 +182,7 @@ export async function seedDemo(d: Database) {
       await q.query("update commissions set status='disputed', status_before_dispute='eligible' where id=$1", [dc.id]);
       await q.query("insert into disputes(code,booking_id,commission_id,hotel_id,opened_by,category,description) values ('DS-D00001',$1,$2,$3,$4,'commission_amount','غادر الضيف قبل ليلة من الموعد، ونطلب احتساب العمولة على الليالي المقيمة فقط.')", [dc.bid, dc.id, ids.sidra, owners.sidra]);
     }
-    await q.query("insert into audit_logs(actor_type,actor_name,action,entity,detail) values ('system','HotelLink','demo.seeded','platform',$1::jsonb)", [JSON.stringify({ referrals: n })]);
+    await q.query("insert into audit_logs(actor_type,actor_name,action,entity,detail) values ('system','NuzulLink','demo.seeded','platform',$1::jsonb)", [JSON.stringify({ referrals: n })]);
   });
   // One open request, so the demo starts with something waiting for an answer.
   await saveReferral(d, {

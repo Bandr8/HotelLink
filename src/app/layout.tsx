@@ -8,7 +8,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const ar = (await getLang()) === "ar";
   return {
     ...(process.env.APP_URL && { metadataBase: new URL(process.env.APP_URL) }),
-    title: { default: ar ? "HotelLink | شبكة إحالات الفنادق" : "HotelLink | Hotel referral network", template: "%s | HotelLink" },
+    title: { default: ar ? "NuzulLink | شبكة إحالات الفنادق" : "NuzulLink | Hotel referral network", template: "%s | NuzulLink" },
     description: ar ? "عندما يمتلئ فندقك، أحِل الضيف إلى فندق شريك واكسب عمولة موثقة." : "When your hotel is full, refer the guest to a partner hotel and earn a tracked commission.",
   };
 }

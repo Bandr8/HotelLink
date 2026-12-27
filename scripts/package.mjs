@@ -1,8 +1,8 @@
-// Builds dist/HotelLink: the compiled app plus its source. It runs with Node.js alone, with no npm install.
+// Builds dist/NuzulLink: the compiled app plus its source. It runs with Node.js alone, with no npm install.
 import { execFileSync } from "node:child_process";
 import { chmodSync, cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
-const root = path.resolve(import.meta.dirname, ".."), out = path.join(root, "dist", "HotelLink"), app = path.join(out, "app"), built = path.join(root, ".next", "standalone");
+const root = path.resolve(import.meta.dirname, ".."), out = path.join(root, "dist", "NuzulLink"), app = path.join(out, "app"), built = path.join(root, ".next", "standalone");
 if (!existsSync(path.join(built, "server.js"))) throw new Error("Run `npm run build` first.");
 rmSync(path.join(root, "dist"), { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
@@ -27,6 +27,6 @@ writeFileSync(path.join(out, "start-windows.bat"), "@echo off\r\ncd /d \"%~dp0\"
 const src = path.join(out, "source");
 for (const f of ["src", "tests", "e2e", "scripts", "brand", "public", "package.json", "package-lock.json", "tsconfig.json", "next.config.ts", "postcss.config.mjs", "vitest.config.ts", "playwright.config.ts", ".env.example", ".gitignore", "README.md", "Dockerfile"]) cpSync(path.join(root, f), path.join(src, f), { recursive: true });
 cpSync(path.join(root, "guide.html"), path.join(out, "guide.html"));
-for (const f of ["logo", "HotelLink-brand-guide.pdf"]) cpSync(path.join(root, "brand", f), path.join(out, "brand", f), { recursive: true });
-execFileSync("zip", ["-qr", "HotelLink.zip", "HotelLink"], { cwd: path.join(root, "dist") });
-console.log("dist/HotelLink.zip");
+for (const f of ["logo", "NuzulLink-brand-guide.pdf"]) cpSync(path.join(root, "brand", f), path.join(out, "brand", f), { recursive: true });
+execFileSync("zip", ["-qr", "NuzulLink.zip", "NuzulLink"], { cwd: path.join(root, "dist") });
+console.log("dist/NuzulLink.zip");

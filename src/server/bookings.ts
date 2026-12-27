@@ -104,7 +104,7 @@ export async function startPayment(d: Database, token: string, bookingId: string
   try {
     const page = `${origin}/b/${token}`;
     const c = await provider.createCheckout({
-      paymentId: step.paymentId!, amount: step.b.total, description: `HotelLink ${step.b.code}`, returnUrl: `${page}/confirmation`, backUrl: page,
+      paymentId: step.paymentId!, amount: step.b.total, description: `NuzulLink ${step.b.code}`, returnUrl: `${page}/confirmation`, backUrl: page,
       webhookUrl: `${origin}/api/payments/webhook/${provider.id}`, expiresAt: new Date(step.b.hold_expires_at),
     });
     await d.query("update payments set checkout_ref=$2, checkout_url=$3 where id=$1", [step.paymentId, c.checkoutRef, c.url]);

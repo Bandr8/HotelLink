@@ -51,7 +51,7 @@ child.stdout.on("data", (b) => process.env.VERBOSE && process.stdout.write(b));
 child.on("exit", (code) => process.exit(code ?? 0));
 for (const s of ["SIGINT", "SIGTERM"]) process.on(s, () => child.kill(s));
 
-console.log("\nHotelLink: starting...  يجري التشغيل");
+console.log("\nNuzulLink: starting...  يجري التشغيل");
 const until = Date.now() + 90_000;
 for (;;) {
   try {
@@ -64,7 +64,7 @@ for (;;) {
   }
   await new Promise((r) => setTimeout(r, 300));
 }
-console.log(`\n  HotelLink is running:  ${url}\n  المنصة تعمل الآن. افتح الرابط أعلاه إن لم يفتح المتصفح وحده.\n\n  Keep this window open. Press Control + C to stop.\n  اترك هذه النافذة مفتوحة أثناء الاستخدام.\n${phone ? "  لفتحها من الجوال: يجب أن يكون على شبكة الواي فاي نفسها.\n" : ""}`);
+console.log(`\n  NuzulLink is running:  ${url}\n  المنصة تعمل الآن. افتح الرابط أعلاه إن لم يفتح المتصفح وحده.\n\n  Keep this window open. Press Control + C to stop.\n  اترك هذه النافذة مفتوحة أثناء الاستخدام.\n${phone ? "  لفتحها من الجوال: يجب أن يكون على شبكة الواي فاي نفسها.\n" : ""}`);
 if (packaged && !process.env.NO_OPEN) {
   const [cmd, args] = process.platform === "darwin" ? ["open", [url]] : process.platform === "win32" ? ["cmd", ["/c", "start", "", url]] : ["xdg-open", [url]];
   spawn(cmd, args, { stdio: "ignore", detached: true }).on("error", () => {}).unref();

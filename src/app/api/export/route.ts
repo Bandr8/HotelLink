@@ -20,5 +20,5 @@ export async function GET(req: Request) {
   const rows = await d.query(`${q.sql} and (r.created_at at time zone 'Asia/Riyadh')::date between $2 and $3 order by r.created_at desc limit 20000`, [a.platform ? null : a.hotelId, r.from, r.to]);
   await audit(d, byUser(a), "report.exported", "report", null, { type, rows: rows.length });
   const head = rows.length ? Object.keys(rows[0]) : ["no_records"];
-  return new Response("\ufeff" + [head.join(","), ...rows.map((x) => head.map((k) => cell(x[k])).join(","))].join("\r\n"), { headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="hotellink-${type}.csv"`, "cache-control": "private, no-store" } });
+  return new Response("\ufeff" + [head.join(","), ...rows.map((x) => head.map((k) => cell(x[k])).join(","))].join("\r\n"), { headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="nuzullink-${type}.csv"`, "cache-control": "private, no-store" } });
 }

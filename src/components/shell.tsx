@@ -25,7 +25,7 @@ export function Shell({ nav, name, sub, unread, bell, cta, logout, demo, childre
     <div className={cn("min-h-dvh", paper(group))}>
       <div className="no-print sticky top-0 z-30 bg-brand-deep text-white lg:static">
         <header className="mx-auto flex h-16 max-w-7xl items-center gap-2 px-4 sm:px-6 lg:h-[4.6rem]">
-          <Link href={groups[0].items[0].href} aria-label="HotelLink" className="shrink-0"><Logo light className="h-6 sm:h-7" /></Link>
+          <Link href={groups[0].items[0].href} aria-label="NuzulLink" className="shrink-0"><Logo light className="h-6 sm:h-7" /></Link>
           <div className="ms-4 hidden min-w-0 border-s-[1.5px] border-white/40 ps-4 leading-snug md:block"><p className="truncate font-semibold">{name}</p><p className="truncate text-xs text-white/70">{sub}</p></div>
           {demo && <span className="ms-3 hidden border-[1.5px] border-dashed border-brass px-2 py-0.5 text-xs font-semibold whitespace-nowrap text-brass xl:inline">{t("بيانات تجريبية", "Demo data")}</span>}
           <div className="ms-auto flex items-center gap-1.5">

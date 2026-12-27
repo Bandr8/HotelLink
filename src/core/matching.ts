@@ -8,7 +8,7 @@ export type SenderPrefs = { maxRadiusKm: number; minPartnerStars: number; relati
 export type Candidate = {
   id: string; status: string; cityId: string; point: Point; stars: number; accepting: boolean; amenities: string[];
   partnership: "active" | "pending" | "none"; preferred: boolean; blocked: boolean;
-  /** free = rooms not already committed through HotelLink for these dates; the hotel still confirms by hand */
+  /** free = rooms not already committed through NuzulLink for these dates; the hotel still confirms by hand */
   rooms: { kind: string; capacity: number; free: number; basePrice: number }[];
 };
 export type Reason =

@@ -33,7 +33,7 @@ export async function getSettings(q: Db): Promise<Settings> {
 
 export type By = { type: "user" | "guest" | "system" | "provider"; id?: string | null; name: string; hotelId?: string | null; ip?: string | null };
 export const byUser = (a: Actor): By => ({ type: "user", id: a.userId, name: a.name, hotelId: a.hotelId, ip: a.ip });
-export const SYSTEM: By = { type: "system", name: "HotelLink" };
+export const SYSTEM: By = { type: "system", name: "NuzulLink" };
 
 export const audit = (q: Db, by: By, action: string, entity: string, entityId: string | null, detail: object = {}) =>
   q.query("insert into audit_logs(actor_type,actor_id,actor_name,hotel_id,action,entity,entity_id,detail,ip) values ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9)", [

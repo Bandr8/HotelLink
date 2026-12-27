@@ -38,7 +38,7 @@ describe("the 16-step business journey", () => {
     await reload(N, "newbie");
     await befriend(d, N, B);
     const r = await saveReferral(d, N.actor, request());
-    expect(r.code).toMatch(/^HL-/); expect(r.sent).toBe(1);
+    expect(r.code).toMatch(/^NL-/); expect(r.sent).toBe(1);
     expect((await row(d, "referral_requests", r.id)).status).toBe("searching");
     expect(await getIncoming(d, B.id, r.id)).toMatchObject({ rooms: 3, nights: 2 });
     const o = await submitOffer(d, B.actor, r.id, offer(B.room));
