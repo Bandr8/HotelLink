@@ -8,7 +8,7 @@ export default async function GuestLayout({ children }: { children: ReactNode })
   const { t } = await getT();
   return (
     <div className="copy-white flex min-h-dvh flex-col">
-      <header className="on-ink no-print bg-brand text-white"><div className="mx-auto flex h-17 max-w-xl items-center justify-between gap-3 px-4 sm:px-0"><Logo light className="h-8 sm:h-9" /><div className="flex items-center gap-1">{DEMO() && <span className="text-xs font-bold whitespace-nowrap max-[22rem]:hidden sm:text-sm">{t("نسخة تجريبية", "Demo")}</span>}<LangToggle light /></div></div></header>
+      <header className="on-ink no-print bg-brand text-white"><div className="mx-auto flex h-17 max-w-xl items-center justify-between gap-3 px-4 sm:px-0"><Logo light className="h-6.5 sm:h-7" /><div className="flex items-center gap-1">{DEMO() && <span className="text-xs font-bold whitespace-nowrap max-[22rem]:hidden sm:text-sm">{t("نسخة تجريبية", "Demo")}</span>}<LangToggle light /></div></div></header>
       <main className="mx-auto w-full max-w-xl flex-1 px-4 pt-6 pb-10 sm:px-0">{children}</main>
     </div>
   );

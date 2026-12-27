@@ -3,33 +3,30 @@ import { chromium } from "@playwright/test";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { rosette } from "../src/core/guilloche";
-import { MARK, WINDOWS, WORD } from "../src/components/marks";
+import { H, H1, H2, WORD } from "../src/components/marks";
 
 const root = path.resolve(import.meta.dirname, ".."), out = path.join(root, "brand");
 const C = { ink: "#1d329f", deep: "#14246f", refer: "#f6c0c4", referSoft: "#fff2f3", host: "#c4dcf4", office: "#f9dd80", white: "#ffffff", ground: "#f3f4fb", line: "#b1bedf", tint: "#eef5fe", text: "#101931", muted: "#475581", serial: "#ae381c", good: "#11634a", bad: "#922236", wait: "#714211" };
 mkdirSync(path.join(out, "logo"), { recursive: true });
 
 // ---------- Logo files ----------
-type Ink = typeof MARK;
-const windows = (fill: string) => WINDOWS.map(([x, y]) => `<rect x="${x}" y="${y}" width="59" height="33" rx="16.5" fill="${fill}"/>`).join("");
-const glyph = (k: Ink = MARK) => `<path d="M165.5 110Q216 117 265 147" fill="none" stroke="${k.link}" stroke-width="17"/><rect x="71.5" y="128.5" width="118" height="237" rx="36" fill="${k.from}"/><rect x="229.5" y="188" width="118.5" height="177.5" rx="36" fill="${k.to}"/>${windows(k.ink)}<rect x="71.5" y="346.5" width="276.5" height="19" rx="9.5" fill="${k.ground}"/><circle cx="165.5" cy="110" r="35" fill="${k.link}"/><circle cx="265" cy="147" r="35" fill="${k.link}"/>`;
-/** One ink only: thin gaps keep the link, the hotels and the ground apart when colour cannot. */
-const one = (color: string) => { const cut = 'fill="#000"', on = 'fill="#fff"', id = `m${color.slice(1)}`; return `<mask id="${id}" maskUnits="userSpaceOnUse" x="60" y="70" width="300" height="300"><rect x="71.5" y="128.5" width="118" height="237" rx="36" ${on}/><rect x="229.5" y="188" width="118.5" height="177.5" rx="36" ${on}/>${windows("#000")}<path d="M60 339H360V370H60Z" ${cut}/><rect x="71.5" y="346.5" width="276.5" height="19" rx="9.5" ${on}/><path d="M165.5 110Q216 117 265 147" fill="none" stroke="#fff" stroke-width="17"/><circle cx="165.5" cy="110" r="43" ${cut}/><circle cx="265" cy="147" r="43" ${cut}/><path d="M190 114Q216 119 242 134" fill="none" stroke="#fff" stroke-width="17"/><circle cx="165.5" cy="110" r="35" ${on}/><circle cx="265" cy="147" r="35" ${on}/></mask><rect x="60" y="70" width="300" height="300" fill="${color}" mask="url(#${id})"/>`; };
+const one = (color: string) => `<path d="${H}" fill="${color}"/>`, two = `<path d="${H1}" fill="${C.host}"/><path d="${H2}" fill="${C.refer}"/>`;
 const svg = (w: number, h: number, body: string, x = 0, y = 0) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${x} ${y} ${w} ${h}">${body}</svg>`;
-const tile = `<rect width="415" height="415" rx="64" fill="${MARK.ink}"/>${glyph()}`;
 /** The mark, a gap of a quarter of its height, then the name on the same middle line. */
-const lockup = (mark: string, w: string) => `${mark}<path d="${WORD}" transform="translate(511 81) scale(3.4)" fill="${w}"/>`;
-const full = (body: string) => svg(2330, 415, body), bare = (body: string) => svg(292, 294, body, 64, 73);
-const icon = svg(415, 415, tile);
+const lockup = (mark: string, w: string) => `${mark}<path d="${WORD}" transform="translate(114 14.4) scale(.6)" fill="${w}"/>`;
+const full = (body: string) => svg(434, 72, body), bare = (body: string) => svg(96, 72, body);
+/** The site and phone icon: the two halves on blue. */
+const icon = svg(96, 96, `<path fill="${C.ink}" d="M0 0H96V96H0Z"/><g transform="translate(14.4 22.8) scale(.7)">${two}</g>`);
 const files: Record<string, [number, number, string]> = {
-  "nuzullink": [2330, 415, full(lockup(tile, C.ink))],
-  "nuzullink-on-blue": [2330, 415, full(lockup(glyph(), C.white))],
-  "nuzullink-white": [2330, 415, full(lockup(one(C.white), C.white))],
-  "nuzullink-black": [2330, 415, full(lockup(one("#000000"), "#000000"))],
-  "mark": [415, 415, icon],
-  "mark-on-blue": [292, 294, bare(glyph())],
-  "mark-white": [292, 294, bare(one(C.white))],
-  "mark-black": [292, 294, bare(one("#000000"))],
+  "nuzullink": [434, 72, full(lockup(one(C.ink), C.ink))],
+  "nuzullink-on-blue": [434, 72, full(lockup(two, C.white))],
+  "nuzullink-white": [434, 72, full(lockup(one(C.white), C.white))],
+  "nuzullink-black": [434, 72, full(lockup(one("#000000"), "#000000"))],
+  "mark": [96, 72, bare(one(C.ink))],
+  "mark-on-blue": [96, 72, bare(two)],
+  "mark-white": [96, 72, bare(one(C.white))],
+  "mark-black": [96, 72, bare(one("#000000"))],
+  "app-icon": [96, 96, icon],
 };
 for (const [n, [, , s]] of Object.entries(files)) writeFileSync(path.join(out, "logo", `${n}.svg`), s + "\n");
 writeFileSync(path.join(root, "src/app/icon.svg"), icon + "\n");
@@ -59,21 +56,21 @@ const bad = (label: string, body: string, bg = C.white) => `<figure><div class="
 const pages: Page[] = [
   { title: "الفكرة", paper: C.host, text: "فندق ممتلئ وفندق لديه غرف، ووصلة بينهما. تكتب الطلب مرة واحدة، فيراه كل طرف على ورقته: الوردي لمن يُحيل، والأزرق الفاتح لمن يستضيف، والأصفر للمنصة، والأبيض للضيف. من هذه الفكرة يأتي كل ما في هذا الدليل.",
     body: `<div class="fan">${copyCard(C.refer, "ورقة الفندق المحيل", [["الضيف", "عبدالله الحربي"], ["العروض", "كل العروض، للمقارنة"], ["الإجمالي", "2,880 ر.س"], ["عمولة الإحالة", "172.80 ر.س"]])}${copyCard(C.host, "ورقة الفندق المستضيف", [["الضيف", null], ["العروض", "عرضه هو فقط"], ["الإجمالي", "2,880 ر.س"], ["صافي الفندق", "2,592 ر.س"]])}${copyCard(C.white, "ورقة الضيف", [["الضيف", "عبدالله الحربي"], ["العروض", "ما رشّحه له الفندق"], ["الإجمالي", "2,880 ر.س"], ["عمولة الإحالة", null]])}</div><p class="rule-note">المثال: 3 غرف لليلتين بسعر 480 ريالًا، وعمولة الإحالة 6٪ ورسوم المنصة 4٪. وما لا يخص الطرف محجوب بخطوط مائلة.</p>` },
-  { title: "الشعار", paper: C.refer, text: "مبنيان على أرض واحدة، تصل بينهما وصلة صفراء. الأبيض هو الفندق المحيل، والأزرق الفاتح هو الفندق المستضيف، والوصلة هي الضيف الذي ينتقل بينهما. الرمز داخل مربع أزرق بزوايا مستديرة، وبجانبه الاسم بحروف مرسومة لا تحتاج إلى خط.",
-    body: `<div class="build">${svg(475, 475, `<g class="grid">${Array.from({ length: 24 }, (_, i) => `<path d="M${i * 20 - 22.5} -30V445M-30 ${i * 20 - 22.5}H445"/>`).join("")}</g>${tile}<g class="guide"><circle cx="165.5" cy="110" r="35"/><circle cx="265" cy="147" r="35"/><path d="M-30 365.5H445M71.5 -30V445M348 -30V445"/></g>`, -30, -30)}</div><div class="lock">${logo}</div>` },
-  { title: "نسخ الشعار", paper: C.office, text: "النسخة الأساسية توضع على الأبيض أو على أي ورقة من أوراق الهوية. على الأزرق يوضع الرمز دون مربعه، والاسم بالأبيض. ونسختا اللون الواحد للختم والطباعة والحفر فقط.",
+  { title: "الشعار", paper: C.refer, text: "تذكرة واحدة تجمع فندقين. ثلمتا القص في أعلاها وأسفلها تتركان حرف H، أول حرف في كلمة Hotel، ووصلة واحدة بين النصفين. على الأزرق يظهر النصفان بلونيهما: الوردي للفندق المحيل، والأزرق الفاتح للفندق المستضيف.",
+    body: `<div class="build">${svg(116, 92, `<g class="grid">${Array.from({ length: 17 }, (_, i) => `<path d="M${i * 6} -4V76"/>`).join("")}${Array.from({ length: 13 }, (_, i) => `<path d="M-4 ${i * 6}H100"/>`).join("")}</g>${one(C.ink)}<g class="guide"><circle cx="48" cy="13" r="15"/><circle cx="48" cy="59" r="15"/><path d="M48 -8V80M-8 36H104M33 -8V80M63 -8V80"/></g>`, -10, -10)}</div><div class="lock">${logo}</div>` },
+  { title: "نسخ الشعار", paper: C.office, text: "النسخة الزرقاء هي الأصل، وتوضع على الأبيض أو على أي ورقة من أوراق الهوية. ذات اللونين للخلفية الزرقاء فقط، ومعها الاسم بالأبيض. ونسختا الأبيض والأسود للختم والطباعة والحفر.",
     body: `<div class="grid4">${([[C.white, "nuzullink"], [C.ink, "nuzullink-on-blue"], [C.refer, "nuzullink"], [C.office, "nuzullink"], [C.deep, "nuzullink-white"], [C.white, "nuzullink-black"]] as const).map(([bg, f]) => `<figure><div style="background:${bg}">${files[f][2]}</div><figcaption>${L(f + ".svg")}</figcaption></figure>`).join("")}</div>` },
-  { title: "المساحة والحجم", paper: C.host, text: "اترك حول الشعار فراغًا يساوي ربع ارتفاعه على الأقل، ولا يدخل فيه نص ولا حافة. وأصغر من الأحجام المبينة تنسد النوافذ وتختفي الوصلة.",
-    body: `<div class="clear"><div>${logo}</div></div><div class="sizes"><figure><div><span style="width:28mm">${logo}</span></div><figcaption>أصغر عرض للشعار كاملًا: 28 مم في الطباعة، 120 بكسل على الشاشة</figcaption></figure><figure><div><span style="width:7mm">${icon}</span></div><figcaption>أصغر عرض للرمز وحده: 7 مم في الطباعة، 20 بكسل على الشاشة</figcaption></figure><figure><div><span style="width:18mm">${icon}</span></div><figcaption>أيقونة الموقع والتطبيق</figcaption></figure></div>` },
+  { title: "المساحة والحجم", paper: C.host, text: "اترك حول الشعار فراغًا يساوي عمق الثلمة، ولا يدخل فيه نص ولا حافة. وأصغر من الأحجام المبينة تنسد الثلمتان ويضيع شكل الحرف.",
+    body: `<div class="clear"><div>${logo}</div></div><div class="sizes"><figure><div><span style="width:28mm">${logo}</span></div><figcaption>أصغر عرض للشعار كاملًا: 28 مم في الطباعة، 120 بكسل على الشاشة</figcaption></figure><figure><div><span style="width:6mm">${files["mark"][2]}</span></div><figcaption>أصغر عرض للرمز وحده: 6 مم في الطباعة، 16 بكسل على الشاشة</figcaption></figure><figure><div><span style="width:18mm">${icon}</span></div><figcaption>أيقونة الموقع والتطبيق</figcaption></figure></div>` },
   { title: "لا تفعل", paper: C.refer, text: "قوة الشعار في أنه لا يتغير. إن لم يناسب المكان أيٌّ من الملفات الجاهزة، فغيّر الخلفية لا الشعار.",
-    body: `<div class="grid6">${bad("لا تمطّه", `<span style="transform:scale(1.25,.62)">${logo}</span>`)}${bad("لا تمِله", `<span style="transform:rotate(-12deg)">${logo}</span>`)}${bad("لا تغيّر ألوانه", full(lockup(`<rect width="415" height="415" rx="64" fill="#1f7a4d"/>${glyph({ ...MARK, ink: "#1f7a4d", link: "#f08a24", to: "#d8c8f0" })}`, "#444444")))}${bad("لا تضف ظلًا", `<span style="filter:drop-shadow(1.5mm 1.5mm 1mm #0008)">${logo}</span>`)}${bad("لا تضعه على صورة مزدحمة", logo, `url('${data("public/demo/nakheel-1.svg", "image/svg+xml")}') center/cover`)}${bad("لا تكتب الاسم بخط آخر", `<span style="display:flex;gap:3mm;align-items:center"><i style="width:11mm">${icon}</i><em style="font:700 8mm Arial;color:${C.ink}">NuzulLink</em></span>`)}</div>` },
+    body: `<div class="grid6">${bad("لا تمطّه", `<span style="transform:scale(1.25,.62)">${logo}</span>`)}${bad("لا تمِله", `<span style="transform:rotate(-12deg)">${logo}</span>`)}${bad("لا تغيّر ألوانه", full(lockup(`<path d="${H1}" fill="#f08a24"/><path d="${H2}" fill="#1f7a4d"/>`, "#444444")))}${bad("لا تضف ظلًا", `<span style="filter:drop-shadow(1.5mm 1.5mm 1mm #0008)">${logo}</span>`)}${bad("لا تضعه على صورة مزدحمة", logo, `url('${data("public/demo/nakheel-1.svg", "image/svg+xml")}') center/cover`)}${bad("لا تكتب الاسم بخط آخر", `<span style="display:flex;gap:3mm;align-items:center"><i style="width:14mm">${files["mark"][2]}</i><em style="font:700 8mm Arial;color:${C.ink}">NuzulLink</em></span>`)}</div>` },
   { title: "ورقة لكل طرف", paper: C.office, text: "اللون هنا معلومة وليس زينة: تعرف من لون الصفحة أيّ طرف تخصّه. لا تستخدم ورقة طرف لطرف آخر، ولا تستخدمها للنجاح أو الخطأ. قيم CMYK محسوبة تقريبًا، فاطلب تجربة لون من المطبعة.",
     body: `<div class="grid4 tall">${swatch(C.refer, "وردي", "الفندق المحيل")}${swatch(C.host, "أزرق فاتح", "الفندق المستضيف")}${swatch(C.office, "أصفر", "المنصة وإدارتها")}${swatch(C.white, "أبيض", "الضيف")}</div>` },
   { title: "الحبر والحالات", paper: C.host, text: "حبر أزرق واحد لكل ما تطبعه المنصة: العناوين والأزرار والخطوط والترويسة. والبني المحمر لأرقام الحجوزات والعدادات. وثلاثة ألوان للحالات، ومعها كلمة دائمًا، فلا يعتمد المعنى على اللون وحده.",
     body: `<div class="inks">${swatch(C.ink, "الأزرق", "العناوين والأزرار والخطوط", true)}${swatch(C.deep, "الأزرق الأغمق", "عند المرور على الأزرار", true)}${swatch(C.text, "حبر الكتابة", "النصوص والأرقام", true)}${swatch(C.serial, "البني المحمر", "رقم الحجز والعدادات", true)}</div><table class="con"><tr><th>الحبر</th><th>على الأبيض</th><th>على الوردي</th><th>على الأزرق</th><th>على الأصفر</th></tr>${([["الأزرق", C.ink], ["حبر الكتابة", C.text], ["أخضر: تم", C.good], ["عنابي: انتهى بمشكلة", C.bad], ["بني: ينتظر", C.wait], ["البني المحمر", C.serial]] as const).map(([n, h]) => `<tr><td><i style="background:${h}"></i>${n} ${L(h.toUpperCase())}</td>${[C.white, C.refer, C.host, C.office].map((p) => { const r = ratio(h, p); return `<td style="background:${p};color:${h}"><b>${r}</b>${+r < 4.5 ? "، للكبير فقط" : ""}</td>`; }).join("")}</tr>`).join("")}</table><p class="rule-note">الأرقام نسبة التباين. الحد الموصى به للنص العادي في WCAG 2.2 هو 4.5.</p>` },
   { title: "الخط", paper: C.refer, text: "خطان مفتوحا المصدر يجمعان العربية واللاتينية. المراعي لعناوين الصفحات والأقسام، والقاهرة لكل ما عداها ومنه الأرقام. كلاهما برخصة SIL Open Font License، ومدمجان في المنصة، فيظهران بالشكل نفسه على كل جهاز.",
     body: `<div class="type"><div><small>المراعي ${L("Almarai")} عريض، للعناوين</small><p class="d1">فندقك ممتلئ؟<br>لا تخسر الضيف.</p></div><div><small>القاهرة ${L("Cairo")}، للنصوص والنماذج والمبالغ</small><p class="t1">أحِله إلى فندق شريك لديه غرف، وأرسل له رابطًا يراجع منه العرض ويدفع، واكسب عمولة موثقة عند اكتمال إقامته.</p><p class="d2">2,880 ر.س <bdi dir="ltr">Keep the guest</bdi></p></div><table class="scale"><tr><td>عنوان الصفحة</td><td>المراعي 800</td><td>${L("36 / 47")}</td></tr><tr><td>عنوان القسم</td><td>المراعي 800</td><td>${L("22 / 29")}</td></tr><tr><td>النص</td><td>القاهرة 400</td><td>${L("16 / 28")}</td></tr><tr><td>المبلغ والزر</td><td>القاهرة 700</td><td>${L("16 – 26")}</td></tr></table></div>` },
-  { title: "لغة الشكل", paper: C.office, text: "كل عنصر يشبه الورق المطبوع. الزوايا قائمة، والحد أزرق رفيع، ولا ظلال ولا تدرجات. والزوايا المستديرة للشعار وحده. الخانات متلاصقة يجمعها خط واحد، والحالة كلمة على خلفية هادئة، والمراحل نقاط على خط.",
+  { title: "لغة الشكل", paper: C.office, text: "كل عنصر يشبه الورق المطبوع. الزوايا قائمة، والحد أزرق رفيع، ولا ظلال ولا تدرجات. الخانات متلاصقة يجمعها خط واحد، والحالة كلمة على خلفية هادئة، والمراحل نقاط على خط.",
     body: `<div class="parts"><div class="cells"><div><small>الضيف</small><b>عبدالله الحربي</b></div><div><small>عدد الغرف</small><b>3 غرف</b></div><div><small>الوصول</small><b>31 ديسمبر 2026</b></div><div><small>المغادرة</small><b>2 يناير 2027</b></div></div><div class="pair"><div style="background:${C.refer}"><small>الفندق المحيل</small><b>فندق نخلة العليا</b></div><div style="background:${C.host}"><small>الفندق المستضيف</small><b>فندق سدرة السليمانية</b></div></div><div class="row"><span class="tag" style="background:#e1f3e9;color:${C.good}">حجز مؤكد</span><span class="tag" style="background:#fff3cb;color:${C.wait}">بانتظار الدفع</span><span class="tag" style="background:#fbe6e8;color:${C.bad}">فشل الدفع</span><span class="tag" style="background:${C.refer};color:${C.ink}">بانتظار العروض</span></div><div class="row"><span class="btn">متابعة للدفع</span><span class="btn alt">اطلب بديلًا</span><span class="serial" style="font-size:7mm">BK-U4YR4V</span></div><div class="stages">${["إرسال الطلب", "اختيار الفندق", "الدفع", "الوصول", "اكتمال الإقامة"].map((x, i) => `<div class="${i < 3 ? "on" : ""}"><i></i>${x}</div>`).join("")}</div></div>` },
   { title: "النقوش والرسوم", paper: C.host, text: "حلقة الدوائر خلف عناوين الصفحات، ولكل فندق ختم من خطوط تُرسم من رقمه حول أول حرف من اسمه. ورسوم الفنادق بالحبر الأزرق وبتظليل خطي، والأصفر للشمس والغرف المضاءة. الختم للتعرف السريع، وليس وسيلة حماية من التزوير.",
     body: `<div class="roses"><div style="background:${C.white}">${ring(C.ink)}</div>${[["nakheel", C.refer], ["sidra", C.host], ["rimal", C.office]].map(([s, p]) => `<div style="background:${p}">${ros(s, C.ink)}</div>`).join("")}</div><div class="draw">${["wadi-1", "murabba-1", "marsa-1"].map((f) => `<img src="${data(`public/demo/${f}.svg`, "image/svg+xml")}">`).join("")}</div>` },
@@ -97,7 +94,7 @@ main{grid-column:1;grid-row:1;padding:15mm 14mm;display:flex;flex-direction:colu
 .fan{position:relative;height:122mm}.copy{position:absolute;width:73mm;border:.3mm solid ${C.ink}}.copy:nth-child(1){right:0;top:0}.copy:nth-child(2){right:54mm;top:14mm}.copy:nth-child(3){right:108mm;top:28mm}
 .copy header{display:flex;justify-content:space-between;align-items:center;padding:3mm 4mm;border-bottom:.3mm solid ${C.ink};color:${C.ink};font-size:4.3mm}.copy header i{font-size:3.7mm}.copy>div{padding:2.6mm 4mm;border-bottom:.2mm solid ${C.ink};font-weight:600;min-height:17.5mm}.copy>div:last-child{border:0}
 .hatch{display:block;width:26mm;height:6mm;margin-top:1mm;background:repeating-linear-gradient(-45deg,${C.ink} 0 .4mm,transparent .4mm 1.6mm);border:.3mm solid ${C.ink}}
-.build{width:92mm;align-self:center}.build .grid path{stroke:${C.line};stroke-width:1;fill:none}.build .guide *{fill:none;stroke:${C.serial};stroke-width:1.6}.lock{width:112mm;align-self:center;border-top:.3mm solid ${C.ink};padding-top:9mm}
+.build{width:124mm;align-self:center}.build .grid path{stroke:${C.line};stroke-width:.25;fill:none}.build .guide *{fill:none;stroke:${C.serial};stroke-width:.45}.lock{width:112mm;align-self:center;border-top:.3mm solid ${C.ink};padding-top:9mm}
 .grid4,.grid6{display:grid;grid-template-columns:1fr 1fr;border:.3mm solid ${C.ink}}.grid4 figure>div{height:43mm;display:grid;place-items:center;padding:0 14mm}.grid4 figure{border-inline-start:.3mm solid ${C.ink};border-bottom:.3mm solid ${C.ink}}.grid4 figure:nth-child(odd){border-inline-start:0}.grid4 figure:nth-last-child(-n+2){border-bottom:0}figcaption{padding:2mm 4mm;border-top:.2mm solid ${C.line};background:#fff;color:${C.muted};font-size:4mm}
 .sw{padding:6mm;border:.15mm solid ${C.ink}}.sw b{font-size:8.5mm;line-height:1.3}.sw p{font-size:4.9mm}.sw dl{direction:ltr;display:grid;grid-template-columns:14mm 1fr;margin-top:6mm;font-size:4.1mm;text-align:left}.sw dt{opacity:.75}.sw dd{font-weight:600}.tall .sw{height:78mm;display:flex;flex-direction:column}.tall .sw dl{margin-top:auto}
 .inks{display:grid;grid-template-columns:1fr 1fr 1fr 1fr}.inks .sw{padding:4mm}.inks .sw b{font-size:5.8mm}.inks .sw p{font-size:4.3mm;min-height:14mm}.inks .sw dl{margin-top:3mm}
@@ -117,7 +114,7 @@ table{width:100%;border-collapse:collapse;border:.3mm solid ${C.ink}}th{backgrou
 `;
 const total = pages.length;
 const html = `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>دليل هوية NuzulLink</title><style>${css}</style></head><body>
-<section class="page cover"><div class="in"><div class="rose">${ring(C.host, 0.35, "-40 -100 140 118")}</div><span class="serial">V 3.0</span><div class="lg">${onBlue}</div><h1>دليل الهوية</h1><p>فندقان، وضيف واحد، ووصلة بينهما.</p><div class="papers">${[C.refer, C.host, C.office, C.white].map((x) => `<i style="background:${x}"></i>`).join("")}</div></div></section>
+<section class="page cover"><div class="in"><div class="rose">${ring(C.host, 0.35, "-40 -100 140 118")}</div><span class="serial">V 3.1</span><div class="lg">${onBlue}</div><h1>دليل الهوية</h1><p>فندقان، وضيف واحد، وتذكرة تجمعهم.</p><div class="papers">${[C.refer, C.host, C.office, C.white].map((x) => `<i style="background:${x}"></i>`).join("")}</div></div></section>
 ${pages.map((p, i) => `<section class="page"><aside class="stub" style="background:${p.paper}"><span class="serial">${String(i + 1).padStart(2, "0")} / ${total}</span><h1>${p.title}</h1><p>${p.text}</p><div class="rose">${ring(C.ink, 0.5, "-78 -100 157 100")}</div></aside><main>${p.body}</main></section>`).join("\n")}
 </body></html>`;
 
@@ -130,9 +127,8 @@ const shot = async (body: string, w: number, h: number, file: string, clear = fa
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   await page.screenshot({ path: file, omitBackground: clear });
 };
-for (const [n, [w, h, s]] of Object.entries(files)) { const k = (w === h || w < 400 ? 1024 : 2330) / w; await shot(s, Math.round(w * k), Math.round(h * k), path.join(out, "logo", `${n}.png`), true); }
-// iOS rounds the corners itself, so this one fills the square.
-await shot(svg(415, 415, `<path fill="${MARK.ink}" d="M0 0H415V415H0Z"/>${glyph()}`), 180, 180, path.join(root, "src/app/apple-icon.png"));
+for (const [n, [w, h, s]] of Object.entries(files)) { const k = (w < 400 ? 1024 : 2170) / w; await shot(s, Math.round(w * k), Math.round(h * k), path.join(out, "logo", `${n}.png`), true); }
+await shot(icon, 180, 180, path.join(root, "src/app/apple-icon.png"));
 await shot(`<div dir="rtl" style="width:1200px;height:630px;display:grid;grid-template-columns:1fr 430px;background:${C.ink};color:#fff;position:relative;overflow:hidden"><div style="position:absolute;width:760px;right:-250px;bottom:-560px;opacity:.35">${ring(C.host)}</div><div style="padding:62px 66px;position:relative"><div style="width:430px">${onBlue}</div><p style="font:800 84px/1.32 Almarai;margin-top:78px">فندقك ممتلئ؟<br>لا تخسر الضيف.</p></div><div style="background:url('${data("public/demo/nakheel-1.svg", "image/svg+xml")}') center/cover ${C.white};border-right:14px solid ${C.office}"></div></div>`, 1200, 630, path.join(root, "src/app/opengraph-image.png"));
 await page.setContent(html, { waitUntil: "load" });
 await page.evaluate(() => document.fonts.ready.then(() => undefined));

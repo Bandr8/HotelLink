@@ -15,7 +15,7 @@ export default async function PublicLayout({ children }: { children: ReactNode }
     <div className="copy-refer flex min-h-dvh flex-col">
       <header className="sticky top-0 z-30 bg-refer lg:static">
         <div className="mx-auto flex h-16 max-w-[84.5rem] items-center gap-3 px-4 sm:gap-6 sm:px-6 lg:h-[4.9rem]">
-          <Link href="/" aria-label="NuzulLink" className="shrink-0"><Logo className="h-8.5 sm:h-10.5" /></Link>
+          <Link href="/" aria-label="NuzulLink" className="shrink-0"><Logo className="h-6.5 sm:h-8" /></Link>
           <nav className="ms-10 hidden gap-12 lg:flex">{links.map(([h, l]) => <Link key={h} href={h} className="py-2 text-[1.03rem] font-bold text-brand decoration-[1.5px] underline-offset-[6px] hover:underline">{l}</Link>)}</nav>
           <div className="ms-auto flex items-center gap-1.5">
             <span className="hidden sm:block"><LangToggle /></span>
@@ -30,7 +30,7 @@ export default async function PublicLayout({ children }: { children: ReactNode }
       <footer className="on-ink relative overflow-hidden bg-brand text-white">
         <div aria-hidden className="guilloche absolute inset-x-0 -bottom-6 h-64 text-white/25" />
         <div className="relative mx-auto max-w-[84.5rem] px-4 pt-12 pb-20 sm:px-6">
-          <Mark onInk className="h-18" />
+          <Mark onInk className="h-14" />
           <div className="mt-8 flex flex-wrap items-baseline justify-between gap-x-10 gap-y-5 font-bold">
             <p className="text-[1.05rem]">{t("شبكة إحالات بين الفنادق في السعودية", "A hotel-to-hotel referral network in Saudi Arabia")} ▪ NuzulLink</p>
             <nav className="flex flex-wrap gap-x-7 gap-y-2">{[...links, ["/terms", t("الشروط", "Terms")], ["/privacy", t("الخصوصية", "Privacy")]].map(([h, l]) => <Link key={h} href={h} className="py-1 decoration-[1.5px] underline-offset-[6px] hover:underline">{l}</Link>)}</nav>
