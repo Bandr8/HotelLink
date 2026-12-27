@@ -20,17 +20,17 @@ const s = (ar: string, en: string, tone: Tone): S => ({ ar, en, tone });
 export const STATUS: Record<string, Record<string, S>> = {
   referral: {
     draft: s("مسودة", "Draft", "neutral"), submitted: s("مُرسل", "Submitted", "info"), searching: s("البحث عن فنادق", "Searching for hotels", "wait"),
-    offers_received: s("وصلت عروض", "Offers received", "info"), sent_to_guest: s("أُرسل للضيف", "Sent to guest", "info"), booked: s("محجوز", "Booked", "good"),
+    offers_received: s("وصلت عروض", "Offers received", "info"), sent_to_guest: s("بانتظار الضيف", "With the guest", "gold"), booked: s("محجوز", "Booked", "good"),
     expired: s("منتهي", "Expired", "neutral"), cancelled: s("ملغى", "Cancelled", "bad"),
   },
-  recipient: { sent: s("أُرسل", "Sent", "neutral"), viewed: s("اطّلع", "Viewed", "info"), offered: s("قدّم عرضًا", "Offered", "good"), declined: s("اعتذر", "Declined", "bad"), closed: s("مغلق", "Closed", "neutral") },
+  recipient: { sent: s("بانتظار الرد", "Awaiting reply", "info"), viewed: s("اطّلع على الطلب", "Viewed", "info"), offered: s("قدّم عرضًا", "Offered", "good"), declined: s("اعتذر عن الطلب", "Declined", "bad"), closed: s("مغلق", "Closed", "neutral") },
   offer: { active: s("سارٍ", "Active", "info"), withdrawn: s("مسحوب", "Withdrawn", "neutral"), expired: s("منتهي", "Expired", "neutral"), accepted: s("اختاره الضيف", "Chosen by guest", "good"), rejected: s("لم يُختر", "Not chosen", "neutral") },
   booking: {
-    pending_availability: s("بانتظار تأكيد التوفر", "Pending availability confirmation", "wait"), awaiting_payment: s("بانتظار الدفع", "Awaiting payment", "wait"),
-    paid: s("نجح الدفع", "Payment successful", "info"), confirmed: s("حجز مؤكد", "Booking confirmed", "good"), cancelled: s("ملغى", "Cancelled", "bad"),
+    pending_availability: s("بانتظار تأكيد التوفر", "Pending availability confirmation", "wait"), awaiting_payment: s("بانتظار الدفع", "Awaiting payment", "gold"),
+    paid: s("نجح الدفع", "Payment successful", "info"), confirmed: s("حجز مؤكّد", "Booking confirmed", "good"), checked_in: s("الضيف مقيم", "Guest in house", "good"), cancelled: s("ملغى", "Cancelled", "bad"),
     refunded: s("مُسترد", "Refunded", "neutral"), completed: s("مكتمل", "Completed", "good"),
   },
-  payment: { initiated: s("بدأ الدفع", "Initiated", "wait"), succeeded: s("ناجح", "Succeeded", "good"), failed: s("فاشل", "Failed", "bad"), refunded: s("مُسترد", "Refunded", "neutral"), partially_refunded: s("استرداد جزئي", "Partially refunded", "neutral") },
+  payment: { initiated: s("بدأ الدفع", "Initiated", "wait"), succeeded: s("مدفوع", "Paid", "good"), failed: s("فاشل", "Failed", "bad"), refunded: s("مُسترد", "Refunded", "neutral"), partially_refunded: s("استرداد جزئي", "Partially refunded", "neutral") },
   refund: { pending: s("قيد التنفيذ", "Pending", "wait"), succeeded: s("تم", "Done", "good"), failed: s("فشل", "Failed", "bad") },
   commission: { pending: s("معلقة", "Pending", "wait"), eligible: s("مستحقة", "Eligible", "info"), approved: s("معتمدة", "Approved", "gold"), paid: s("مدفوعة", "Paid", "good"), cancelled: s("ملغاة", "Cancelled", "bad"), disputed: s("متنازع عليها", "Disputed", "bad") },
   hotel: { pending: s("بانتظار التوثيق", "Pending verification", "wait"), verified: s("موثّق", "Verified", "good"), rejected: s("مرفوض", "Rejected", "bad"), suspended: s("معلّق", "Suspended", "bad") },
@@ -45,4 +45,5 @@ export const MATCH_REASONS: Record<string, L> = {
   not_accepting: l("لا يستقبل إحالات الآن", "Not accepting referrals"), other_city: l("في مدينة أخرى", "Another city"), too_far: l("خارج النطاق", "Outside the radius"),
   low_category: l("تصنيف أقل من المطلوب", "Below the required category"), no_rooms: l("عدد الغرف غير كافٍ", "Not enough rooms"), no_capacity: l("سعة الغرف لا تكفي", "Rooms are too small"),
 };
+export const PAY_METHODS: Record<string, L> = { mada: l("مدى", "mada"), applepay: l("Apple Pay", "Apple Pay"), visa: l("Visa", "Visa"), mastercard: l("Mastercard", "Mastercard") };
 export const RATE_KINDS: Record<string, L> = { percentage: l("نسبة مئوية", "Percentage"), fixed_booking: l("مبلغ ثابت لكل حجز", "Fixed per booking"), fixed_room_night: l("مبلغ ثابت لكل ليلة غرفة", "Fixed per room-night") };

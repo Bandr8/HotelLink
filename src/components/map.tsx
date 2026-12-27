@@ -5,7 +5,7 @@ import { useT } from "./client";
 
 export type Pin = { id: string; lat: number; lng: number; label: string; tone?: "brand" | "muted" | "gold"; text?: string };
 const TILES = process.env.NEXT_PUBLIC_MAP_TILES || "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
-const COLORS = { brand: "#452a5c", muted: "#9585a3", gold: "#7f5a14" };
+const COLORS = { brand: "#1d329f", muted: "#7f8db8", gold: "#ae381c" };
 
 /** OpenStreetMap by default. Distances never depend on tiles, so the map can fail without affecting matching. */
 export function MapView({ pins, circle, onPick, height = 320 }: { pins: Pin[]; circle?: { lat: number; lng: number; km: number }; onPick?: (p: { lat: number; lng: number }) => void; height?: number }) {
@@ -41,7 +41,7 @@ export function MapView({ pins, circle, onPick, height = 320 }: { pins: Pin[]; c
         L.marker([p.lat, p.lng], { title: p.label, icon: L.divIcon({ className: "", iconSize: [26, 26], html: `<span class="pin" style="width:26px;height:26px;background:${COLORS[p.tone ?? "brand"]}">${/^\d{1,2}$/.test(p.text ?? "") ? p.text : ""}</span>` }) }).bindTooltip(el).addTo(g);
       }
       if (circle) {
-        const c = L.circle([circle.lat, circle.lng], { radius: circle.km * 1000, color: "#452a5c", weight: 1.5, fillOpacity: 0.06 }).addTo(g);
+        const c = L.circle([circle.lat, circle.lng], { radius: circle.km * 1000, color: "#1d329f", weight: 1.5, fillOpacity: 0.06 }).addTo(g);
         m.fitBounds(c.getBounds(), { padding: [8, 8] });
       } else if (pts.length > 1) m.fitBounds(pts, { padding: [40, 40], maxZoom: 14 });
       else if (pts.length) m.setView(pts[0], 14);

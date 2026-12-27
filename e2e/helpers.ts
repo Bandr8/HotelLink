@@ -16,39 +16,51 @@ const btn = (p: Page, name: string | RegExp) => p.getByRole("button", { name });
 /** Creates a referral as Nakheel's receptionist and returns its URL and code. */
 export async function refer(p: Page, guest: string) {
   await p.goto("/app/referrals/new");
-  await p.fill("[name=guest_name]", guest);
   await p.fill("[name=guest_phone]", "0551234567");
+  await p.fill("[name=guest_name]", guest);
   await p.fill("[name=rooms]", "3");
   await p.fill("[name=guests_count]", "6");
+  await p.fill("[name=nights]", "2");
   await p.fill("[name=budget]", "1500");
-  await p.locator("[name=min_stars]").selectOption("4");
-  await expect(btn(p, /إرسال إلى/)).toBeEnabled();
   await p.check("[name=consent]");
-  await btn(p, /إرسال إلى/).click();
+  await expect(btn(p, /^طلب عرو?ض من/)).toBeEnabled();
+  await btn(p, /^طلب عرو?ض من/).click();
   await p.waitForURL(/\/app\/referrals\/[0-9a-f-]{36}/);
-  return { url: p.url(), code: (await p.locator("main h1 bdi").first().innerText()).trim() };
+  return { url: p.url(), code: (await p.locator("main").getByText(/\d{6}/).first().innerText()).match(/\d{6}/)![0] };
 }
-export async function offer(p: Page, code: string, price: string, mode: "held" | "on_request" = "held") {
+export async function openRequest(p: Page, code: string) {
   await p.goto("/app/inbox");
   await p.locator("main li", { hasText: code }).getByRole("link").click();
   await p.waitForURL(/inbox\/[0-9a-f-]{36}/);
+}
+export async function offer(p: Page, code: string, price: string, mode: "held" | "on_request" = "held") {
+  await openRequest(p, code);
+  await p.getByRole("link", { name: "تقديم عرض سعر" }).click();
+  await p.waitForURL(/\/offer$/);
   await p.fill("[name=price_per_night]", price);
-  await p.check(`[name=availability][value=${mode}]`);
-  if (mode === "held") await p.check("[name=confirmed]");
-  await btn(p, "إرسال العرض").click();
-  await expect(p.getByText("عروضكم على هذا الطلب")).toBeVisible();
+  if (mode === "on_request") {
+    await p.getByText("توفّر الغرف وملاحظة للضيف").click();
+    await p.check("[name=availability][value=on_request]");
+  }
+  await btn(p, mode === "held" ? "تأكيد التوفّر وإرسال العرض" : "إرسال العرض").click();
+  await expect(p.getByText("تم إرسال العرض").first()).toBeVisible();
 }
-export async function share(p: Page, url: string) {
+/** Recommends one hotel, after the guest agrees on the phone, and returns the guest's link. */
+export async function share(p: Page, url: string, hotel: string) {
   await p.goto(url);
-  await btn(p, "إنشاء رابط الضيف").click();
-  return p.getByLabel("رابط الضيف", { exact: true }).inputValue();
+  const pick = p.locator("article, li, section, tr, div").filter({ hasText: hotel }).filter({ has: p.getByRole("link", { name: "ترشيح الفندق" }) }).last();
+  await pick.getByRole("link", { name: "ترشيح الفندق" }).click();
+  await p.waitForURL(/pick=/);
+  await btn(p, /وافق الضيف/).click();
+  await expect(p.getByText("رابط العرض والدفع").first()).toBeVisible();
+  return p.locator("input[readonly]").inputValue();
 }
-export async function choose(p: Page, link: string, hotel: string, name = "عبدالله سالم الحربي") {
+/** The guest opens the link and gets as far as the payment button. */
+export async function review(p: Page, link: string, hotel: string, name: string) {
   await p.goto(link);
-  await p.locator("label").filter({ has: p.getByRole("heading", { name: hotel }) }).getByRole("radio").check();
-  await btn(p, "متابعة").click();
+  await expect(p.getByRole("heading", { name: hotel })).toBeVisible();
+  await btn(p, /^متابعة( للدفع)?$/).click();
   await p.fill("[name=name]", name);
-  await p.fill("[name=phone]", "0551234567");
   await p.check("[name=accept]");
 }
 export async function confirmDialog(p: Page, open: string, yes: string, fill?: (d: ReturnType<Page["getByRole"]>) => Promise<unknown>) {

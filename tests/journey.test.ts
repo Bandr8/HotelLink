@@ -3,8 +3,8 @@ import type { Database } from "@/server/db";
 import { act, admin, befriend, freshDb, hotel, offer, pay, pick, PW, request, row, toConfirmed, toShared, type TestHotel } from "./helpers";
 import { addRecipients, cancelReferral, declineIncoming, getIncoming, getReferral, previewMatches, referralOffers, saveReferral } from "@/server/referrals";
 import { submitOffer, withdrawOffer } from "@/server/offers";
-import { linkFromToken, revokeLink, shareWithGuest } from "@/server/links";
-import { adminCancel, completeBooking, confirmBooking, guestCancel, hotelCancel, retryRefund, runRefund, selectOffer, settlePayment, startPayment, sweep } from "@/server/bookings";
+import { linkFromToken, requestAlternative, revokeLink, shareWithGuest } from "@/server/links";
+import { adminCancel, checkInBooking, completeBooking, confirmBooking, guestCancel, hotelCancel, retryRefund, runRefund, selectOffer, settlePayment, startPayment, sweep } from "@/server/bookings";
 import { getProvider, sandboxResult } from "@/server/payments";
 import { approveCommissions, createAgreement, decideDispute, endAgreement, openDispute, recordSettlement } from "@/server/commissions";
 import { addStaff, decideHotel, registerHotel, updateProfile, updateStaff } from "@/server/hotels";
@@ -38,7 +38,7 @@ describe("the 16-step business journey", () => {
     await reload(N, "newbie");
     await befriend(d, N, B);
     const r = await saveReferral(d, N.actor, request());
-    expect(r.code).toMatch(/^NL-/); expect(r.sent).toBe(1);
+    expect(r.code).toMatch(/^\d{6}$/); expect(r.sent).toBe(1);
     expect((await row(d, "referral_requests", r.id)).status).toBe("searching");
     expect(await getIncoming(d, B.id, r.id)).toMatchObject({ rooms: 3, nights: 2 });
     const o = await submitOffer(d, B.actor, r.id, offer(B.room));
@@ -53,10 +53,17 @@ describe("the 16-step business journey", () => {
     const bk = await row(d, "bookings", b);
     expect(bk).toMatchObject({ status: "confirmed", referral_id: r.id, total: 288000, vat_amount: 37565 });
     expect((await row(d, "referral_requests", r.id)).status).toBe("booked");
-    // Network default terms: 8% + 3%
-    expect(await commission(b)).toMatchObject({ status: "pending", commission_amount: 23040, platform_fee: 8640, receiving_net: 256320 });
+    // Network default terms: 6% + 4%
+    expect(await commission(b)).toMatchObject({ status: "pending", commission_amount: 17280, platform_fee: 11520, receiving_net: 259200 });
+    await expect(checkInBooking(d, B.actor, b)).rejects.toThrow(/too_early/);
+    await d.query("update bookings set check_in=$2, check_out=$3 where id=$1", [b, addDays(today(), -1), addDays(today(), 1)]);
+    await expect(completeBooking(d, B.actor, b)).rejects.toThrow(/not_checked_in/);
+    await expect(checkInBooking(d, A.actor, b)).rejects.toThrow(/not_found/);
+    await checkInBooking(d, B.actor, b);
+    await expect(checkInBooking(d, B.actor, b)).rejects.toThrow(/bad_state/);
+    expect((await commission(b)).status).toBe("pending");
     await expect(completeBooking(d, B.actor, b)).rejects.toThrow(/stay_not_over/);
-    await d.query("update bookings set check_in=$2, check_out=$3 where id=$1", [b, addDays(today(), -2), today()]);
+    await d.query("update bookings set check_out=$2 where id=$1", [b, today()]);
     await completeBooking(d, B.actor, b);
     const c = await commission(b);
     expect(c.status).toBe("eligible");
@@ -66,7 +73,7 @@ describe("the 16-step business journey", () => {
     expect((await commission(b)).status).toBe("paid");
     await expect(recordSettlement(d, boss, "commission", N.id, "test", "TRF-1")).rejects.toThrow(/nothing_due/);
     const log = await d.query("select action from audit_logs");
-    for (const x of ["hotel.registered", "hotel.verified", "partner.accepted", "referral.submitted", "offer.submitted", "booking.created", "payment.succeeded", "booking.completed", "commission.approved", "settlement.recorded"]) expect(log.map((l) => l.action)).toContain(x);
+    for (const x of ["hotel.registered", "hotel.verified", "partner.accepted", "referral.submitted", "offer.submitted", "booking.created", "payment.succeeded", "booking.checked_in", "booking.completed", "commission.approved", "settlement.recorded"]) expect(log.map((l) => l.action)).toContain(x);
   });
   it("uses the pair's own agreement and freezes it at offer time", async () => {
     const s = await toShared(d, A, B);
@@ -137,6 +144,33 @@ describe("availability and offers", () => {
   });
 });
 
+describe("one recommended hotel for the guest", () => {
+  it("numbers every referral differently", async () => {
+    const codes = [];
+    for (let i = 0; i < 12; i++) codes.push((await saveReferral(d, A.actor, request())).code);
+    expect(new Set(codes).size).toBe(12);
+  });
+  it("sends a request without a guest name, and the guest fills it in", async () => {
+    const s = await toShared(d, A, B, { guest_name: "" });
+    const b = await selectOffer(d, s.token, { offer_id: s.offer, name: "Guest Private Name", accept: true });
+    expect(await d.one("select guest_name name, guest_phone phone from bookings where id=$1", [b])).toEqual({ name: "Guest Private Name", phone: (await d.one("select phone from guests g join referral_requests r on r.guest_id=g.id where r.id=$1", [s.ref])).phone });
+    await expect(saveReferral(d, A.actor, request({ guest_phone: "" }))).rejects.toThrow();
+  });
+  it("lets the guest ask for another hotel once, then the desk recommends the next one", async () => {
+    const r = await saveReferral(d, A.actor, request());
+    const ob = await submitOffer(d, B.actor, r.id, offer(B.room)), oc = await submitOffer(d, C.actor, r.id, offer(C.room, { price_per_night: 450 }));
+    const token = await shareWithGuest(d, A.actor, r.id, [ob]);
+    await expect(selectOffer(d, token, pick(oc))).rejects.toThrow(/offer_unavailable/);
+    await requestAlternative(d, token, "closer to the centre");
+    expect(await row(d, "referral_requests", r.id)).toMatchObject({ status: "offers_received", alternative_note: "closer to the centre" });
+    await expect(requestAlternative(d, token, "")).rejects.toThrow(/bad_state/);
+    await expect(selectOffer(d, token, pick(ob))).rejects.toThrow(/not_bookable/);
+    expect(await shareWithGuest(d, A.actor, r.id, [oc])).toBe(token);
+    await selectOffer(d, token, pick(oc));
+    await expect(requestAlternative(d, token, "")).rejects.toThrow(/has_booking/);
+  });
+});
+
 describe("payments", () => {
   it("keeps the booking open after a failed payment and accepts a retry", async () => {
     const s = await toShared(d, A, B), b = await selectOffer(d, s.token, pick(s.offer));
@@ -198,13 +232,13 @@ describe("cancellations, refunds and commission", () => {
     expect((await commission(x.booking)).status).toBe("cancelled");
     await expect(guestCancel(d, x.token, x.booking)).rejects.toThrow(/bad_state/);
   });
-  it("keeps the late penalty for the receiving hotel without a commission", async () => {
+  it("keeps the late penalty for the hosting hotel without a commission", async () => {
     const x = await toConfirmed(d, A, B, {}, { free_cancel_hours: 336 });
     await guestCancel(d, x.token, x.booking);
     expect((await d.one("select amount from refunds where booking_id=$1", [x.booking])).amount).toBe(144000);
     expect(await d.one("select commission_amount c, platform_fee f, receiving_net n from commissions where booking_id=$1 and kind='adjustment'", [x.booking])).toEqual({ c: 0, f: 0, n: 144000 });
   });
-  it("reopens the referral when the receiving hotel backs out", async () => {
+  it("reopens the referral when the hosting hotel backs out", async () => {
     const x = await toConfirmed(d, A, B);
     await expect(hotelCancel(d, B.actor, x.booking, "no_show", "")).rejects.toThrow(/too_early/);
     await expect(hotelCancel(d, B.actor, x.booking, "guest_request", "")).rejects.toThrow(/forbidden/);
@@ -219,6 +253,7 @@ describe("cancellations, refunds and commission", () => {
   it("writes an equal negative record when a settled booking is refunded", async () => {
     const x = await toConfirmed(d, A, B);
     await d.query("update bookings set check_in=$2, check_out=$3 where id=$1", [x.booking, addDays(today(), -2), today()]);
+    await checkInBooking(d, B.actor, x.booking);
     await completeBooking(d, B.actor, x.booking);
     await approveCommissions(d, boss, [(await commission(x.booking)).id]);
     await recordSettlement(d, boss, "commission", A.id, "test", "TRF-9");
@@ -261,7 +296,7 @@ describe("commission agreements", () => {
 });
 
 describe("isolation and permissions", () => {
-  it("hides the guest from the receiving hotel until the booking", async () => {
+  it("hides the guest from the hosting hotel until the booking", async () => {
     const r = await saveReferral(d, A.actor, request());
     const seen = JSON.stringify(await getIncoming(d, B.id, r.id)) + JSON.stringify(await d.query("select params from notifications where hotel_id=$1", [B.id])) + JSON.stringify(await d.query("select body from email_outbox"));
     expect(seen).not.toContain("Private"); expect(seen).not.toContain("512345678");

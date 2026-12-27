@@ -21,7 +21,7 @@ export async function createAgreement(d: Database, a: Actor, raw: unknown) {
   const s = await getSettings(d);
   const terms: Terms = { ...v, commission_value: Math.round(v.commission_value * 100), fee_value: Math.round(v.fee_value * 100) };
   checkTerms(terms, s.max_combined_bps);
-  if (v.referring_hotel_id && !v.receiving_hotel_id) fail("need_receiver", "حدد الفندق المستقبل مع الفندق المُحيل.", "Choose the receiving hotel along with the referring hotel.");
+  if (v.referring_hotel_id && !v.receiving_hotel_id) fail("need_receiver", "حدد الفندق المستضيف مع الفندق المحيل.", "Choose the hosting hotel along with the referring hotel.");
   if (v.referring_hotel_id && v.referring_hotel_id === v.receiving_hotel_id) fail("same_hotel", "لا يمكن أن يكون الفندقان نفس الفندق.", "The two hotels must be different.");
   if (v.valid_to && (!isDay(v.valid_to) || v.valid_to < v.valid_from)) fail("bad_dates", "تاريخ النهاية قبل البداية.", "The end date is before the start date.");
   for (const h of [v.referring_hotel_id, v.receiving_hotel_id]) if (h) mustUuid(h);

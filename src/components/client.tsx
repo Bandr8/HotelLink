@@ -12,7 +12,7 @@ export type Action = (fd: FormData) => Promise<Result>;
 
 const LangCtx = createContext<Lang>("ar");
 export const LangProvider = ({ lang, children }: { lang: Lang; children: ReactNode }) => (
-  <LangCtx.Provider value={lang}>{children}<Toaster position="top-center" dir={lang === "ar" ? "rtl" : "ltr"} icons={{ success: <Check className="text-good" />, error: <X className="text-bad" /> }} toastOptions={{ unstyled: true, classNames: { toast: "flex w-full items-center gap-3 border-[1.5px] border-brand bg-office px-4 py-3 font-sans text-base font-medium text-ink", error: "bg-bad-tint! border-bad!" } }} /></LangCtx.Provider>
+  <LangCtx.Provider value={lang}>{children}<Toaster position="top-center" dir={lang === "ar" ? "rtl" : "ltr"} icons={{ success: <Check className="text-good" />, error: <X className="text-bad" /> }} toastOptions={{ unstyled: true, classNames: { toast: "flex w-full items-center gap-3 border-[1.5px] border-brand bg-office px-5 py-3.5 font-sans text-base font-bold text-ink", error: "bg-bad-tint! border-bad!" } }} /></LangCtx.Provider>
 );
 export const useT = () => {
   const lang = useContext(LangCtx);
@@ -62,7 +62,7 @@ export function ActionForm({ action, children, className, reset, onDone, ...p }:
     <FormCtx.Provider value={{ pending, fields }}>
       <form ref={ref} onSubmit={submit} className={className} noValidate={false} {...p}>
         {children}
-        {error && <p role="alert" className="mt-3 border-[1.5px] border-bad bg-bad-tint px-3 py-2 text-sm font-medium text-bad">{error}</p>}
+        {error && <p role="alert" className="mt-4 bg-bad-tint px-4 py-3 text-sm font-bold text-bad">{error}</p>}
       </form>
     </FormCtx.Provider>
   );
@@ -71,27 +71,45 @@ export function Submit({ children, ...p }: ButtonProps) {
   const { pending } = useContext(FormCtx);
   return <Button type="submit" disabled={pending} {...p}>{pending && <Spinner />}{children}</Button>;
 }
-export function Field({ label, name, hint, children, className, ...p }: { label: string; name: string; hint?: ReactNode; children?: ReactNode } & Omit<ComponentProps<"input">, "name" | "children">) {
+export function Field({ label, tag, name, hint, children, className, ...p }: { label: string; /** Printed beside the label in place of the star. */ tag?: string; name: string; hint?: ReactNode; children?: ReactNode } & Omit<ComponentProps<"input">, "name" | "children">) {
   const err = useContext(FormCtx).fields[name];
   const id = `f-${name}`;
   return (
     <div className={cn("cell", className)} data-invalid={!!err || undefined}>
-      <label htmlFor={id}>{label}{p.required && <span className="text-serial" aria-hidden> *</span>}</label>
+      <label htmlFor={id}>{label}{" "}{tag ? <span className="ms-3 bg-bad-tint px-2.5 py-1 text-2xs font-bold text-bad" aria-hidden>{tag}</span> : p.required && <span className="text-serial" aria-hidden> *</span>}</label>
       {children ?? <input id={id} name={name} className="field" aria-invalid={!!err} {...p} />}
-      {err ? <p className="text-xs font-medium text-bad">{err}</p> : hint && <p className="text-xs text-muted">{hint}</p>}
+      {err ? <p className="text-xs font-bold text-bad">{err}</p> : hint && <p className="text-xs text-muted">{hint}</p>}
     </div>
   );
 }
 export const Select = ({ name, options, className, ...p }: { name: string; options: [string | number, string][] } & ComponentProps<"select">) => (
   <select id={`f-${name}`} name={name} className={cn("field", className)} {...p}>{options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
 );
+/** A whole number with a button on each side, so a receptionist can set it without the keyboard. */
+export function Stepper({ name, label, value, onChange, min = 1, max = 99, step = 1, className, input }: { name: string; label: string; value: number | ""; onChange: (n: number | "") => void; min?: number; max?: number; step?: number; className?: string; input?: ComponentProps<"input"> }) {
+  const { t } = useT();
+  const err = useContext(FormCtx).fields[name], v = +value || 0;
+  const go = (k: number) => onChange(Math.min(max, Math.max(min, Math.round((v + k * step) / step) * step)));
+  const knob = "grid size-10 shrink-0 place-items-center bg-brand-tint text-xl leading-none font-bold text-brand hover:bg-host disabled:text-line disabled:hover:bg-brand-tint";
+  return (
+    <div className={cn("cell", className)} data-invalid={!!err || undefined}>
+      <label htmlFor={`f-${name}`}>{label}</label>
+      <div className="mt-1.5 flex items-center justify-between gap-1">
+        <button type="button" className={knob} disabled={v >= max} onClick={() => go(1)} aria-label={t(`زيادة: ${label}`, `Increase: ${label}`)}>+</button>
+        <input id={`f-${name}`} name={name} type="number" inputMode="numeric" min={min} max={max} required value={value} onChange={(e) => onChange(e.target.value === "" ? "" : +e.target.value)} className="field min-w-0 flex-1 text-center text-xl!" {...input} />
+        <button type="button" className={knob} disabled={v <= min} onClick={() => go(-1)} aria-label={t(`إنقاص: ${label}`, `Decrease: ${label}`)}>−</button>
+      </div>
+      {err && <p className="text-xs font-bold text-bad">{err}</p>}
+    </div>
+  );
+}
 export const Check2 = ({ name, label, hint, ...p }: { name: string; label: ReactNode; hint?: ReactNode } & ComponentProps<"input">) => (
-  <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2"><input type="checkbox" name={name} className="mt-0.5" {...p} /><span><span className="block text-sm font-medium">{label}</span>{hint && <span className="block text-xs text-muted">{hint}</span>}</span></label>
+  <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2"><input type="checkbox" name={name} className="mt-1" {...p} /><span><span className="block font-bold">{label}</span>{hint && <span className="block text-sm text-muted">{hint}</span>}</span></label>
 );
 export const Chips = ({ name, options, defaultValue = [] }: { name: string; options: [string, string][]; defaultValue?: string[] }) => (
   <div className="flex flex-wrap gap-2">
     {options.map(([v, l]) => (
-      <label key={v} className="flex min-h-10 cursor-pointer items-center border-[1.5px] border-line-strong bg-surface px-3 text-sm font-medium text-brand select-none has-checked:bg-brand has-checked:text-white has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-serial">
+      <label key={v} className="flex min-h-10 cursor-pointer items-center border-[1.5px] border-line-strong bg-surface px-4 text-sm font-bold text-brand select-none has-checked:bg-brand has-checked:text-white has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-serial">
         <input type="checkbox" name={name} value={v} defaultChecked={defaultValue.includes(v)} className="sr-only" />{l}
       </label>
     ))}
@@ -104,31 +122,31 @@ export function Modal({ trigger, title, description, children, open, onOpenChang
     <D.Root open={open} onOpenChange={onOpenChange}>
       {trigger && <D.Trigger asChild>{trigger}</D.Trigger>}
       <D.Portal>
-        <D.Overlay className="fixed inset-0 z-40 bg-brand-deep/60" />
+        <D.Overlay className="fixed inset-0 z-40 bg-[#0d1539]/55" />
         <D.Content dir={lang === "ar" ? "rtl" : "ltr"} {...(description ? {} : { "aria-describedby": undefined })} className={cn("copy-white pop fixed inset-x-4 top-1/2 z-50 mx-auto max-h-[90dvh] max-w-md -translate-y-1/2 overflow-y-auto border-[1.5px] border-brand bg-surface", wide && "max-w-2xl")}>
-          <div className="sticky top-0 z-10 flex items-start justify-between gap-4 border-b-[1.5px] border-brand bg-brand-tint ps-5">
-            <div className="py-3"><D.Title className="text-xl">{title}</D.Title>{description && <D.Description className="mt-0.5 text-sm text-brand-deep">{description}</D.Description>}</div>
-            <D.Close className="grid size-13 shrink-0 place-items-center text-brand -outline-offset-4 hover:bg-brand hover:text-white" aria-label={t("إغلاق", "Close")}><X /></D.Close>
+          <div className="sticky top-0 z-10 flex items-start justify-between gap-4 bg-host ps-5 sm:ps-6">
+            <div className="py-3.5"><D.Title className="font-sans text-[1.18rem] font-bold">{title}</D.Title>{description && <D.Description className="mt-0.5 text-sm text-ink">{description}</D.Description>}</div>
+            <D.Close className="grid size-14 shrink-0 place-items-center text-brand -outline-offset-4 hover:bg-brand hover:text-white" aria-label={t("إغلاق", "Close")}><X /></D.Close>
           </div>
-          <div className="p-5">{children}</div>
+          <div className="p-5 sm:p-6">{children}</div>
         </D.Content>
       </D.Portal>
     </D.Root>
   );
 }
 /** A button that asks first. `children` may add fields, such as a reason, to the submitted form. */
-export function Confirm({ action, label, title, description, confirm, children, icon, variant = "secondary", size = "sm", danger }: {
-  action: Action; label: ReactNode; title: string; description?: ReactNode; confirm: string; children?: ReactNode; icon?: ReactNode; danger?: boolean;
+export function Confirm({ action, label, title, description, confirm, children, icon, variant = "secondary", size = "sm", danger, className }: {
+  action: Action; label: ReactNode; title: string; description?: ReactNode; confirm: string; children?: ReactNode; icon?: ReactNode; danger?: boolean; className?: string;
 } & Pick<ButtonProps, "variant" | "size">) {
   const [open, setOpen] = useState(false);
   const { t } = useT();
   return (
-    <Modal open={open} onOpenChange={setOpen} title={title} description={description} trigger={<Button variant={variant} size={size}>{icon}{label}</Button>}>
+    <Modal open={open} onOpenChange={setOpen} title={title} description={description} trigger={<Button variant={variant} size={size} className={className}>{icon}{label}</Button>}>
       <ActionForm action={action} onDone={(r) => r.ok && setOpen(false)}>
         {children && <div className="space-y-3">{children}</div>}
-        <div className="mt-5 flex justify-end gap-2">
+        <div className={cn("flex flex-wrap items-center justify-between gap-3", children && "mt-6")}>
+          <Submit variant={danger ? "danger" : "primary"} className="min-w-40">{confirm}</Submit>
           <Button type="button" variant="secondary" onClick={() => setOpen(false)}>{t("رجوع", "Go back")}</Button>
-          <Submit variant={danger ? "danger" : "primary"}>{confirm}</Submit>
         </div>
       </ActionForm>
     </Modal>
@@ -151,7 +169,7 @@ export function LangToggle({ light }: { light?: boolean }) {
   const { lang } = useT();
   const router = useRouter();
   return (
-    <Button variant={light ? "ghostLight" : "ghost"} size="sm" className={light ? "border-0" : ""} lang={lang === "ar" ? "en" : "ar"} onClick={() => { document.cookie = `hl_lang=${lang === "ar" ? "en" : "ar"};path=/;max-age=31536000;samesite=lax`; router.refresh(); }}>
+    <Button variant={light ? "onInk" : "ghost"} size="sm" className="no-underline underline-offset-[6px] hover:underline" lang={lang === "ar" ? "en" : "ar"} onClick={() => { document.cookie = `hl_lang=${lang === "ar" ? "en" : "ar"};path=/;max-age=31536000;samesite=lax`; router.refresh(); }}>
       {lang === "ar" ? "English" : "العربية"}
     </Button>
   );
@@ -190,7 +208,16 @@ export function AutoRefresh({ seconds = 15 }: { seconds?: number }) {
   }, [router, seconds]);
   return null;
 }
-export const PrintButton = ({ label }: { label: string }) => <Button variant="secondary" onClick={() => window.print()}>{label}</Button>;
+export const PrintButton = ({ label, ...p }: { label: string } & ButtonProps) => <Button variant="secondary" {...p} onClick={() => window.print()}>{label}</Button>;
+/** Opens the phone's own share sheet, or copies the link where there is none. */
+export function ShareButton({ label, title, ...p }: { label: string; title: string } & ButtonProps) {
+  const { t } = useT();
+  const share = async () => {
+    const url = window.location.href;
+    try { if (navigator.share) await navigator.share({ title, url }); else { await navigator.clipboard.writeText(url); toast.success(t("نُسخ الرابط", "Link copied")); } } catch { /* closed without sharing */ }
+  };
+  return <Button type="button" variant="secondary" {...p} onClick={share}>{label}</Button>;
+}
 
 const iso = (y: number, m: number, d: number) => `${y}-${String(m + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
 /** Our own calendar, because every browser draws date boxes its own way and most show them month first. */
@@ -241,7 +268,7 @@ export function DateInput({ name, value, defaultValue = "", min, max, onChange, 
             <button type="button" onClick={() => shift(1)} disabled={!!max && view >= max.slice(0, 7)} aria-label={t("الشهر التالي", "Next month")} data-next className="grid size-11 place-items-center -outline-offset-4 hover:bg-brand-deep disabled:opacity-35">{lang === "ar" ? <ChevronLeft /> : <ChevronRight />}</button>
           </div>
           <div className="grid grid-cols-7">
-            {Array.from({ length: 7 }, (_, i) => <span key={i} aria-hidden className="border-b border-line bg-brand-tint py-1 text-center text-2xs font-semibold text-brand">{lang === "ar" ? ["أحد", "اثنين", "ثلاثاء", "أربعاء", "خميس", "جمعة", "سبت"][i] : ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][i]}</span>)}
+            {Array.from({ length: 7 }, (_, i) => <span key={i} aria-hidden className="border-b border-line bg-brand-tint py-1 text-center text-2xs font-bold text-brand">{lang === "ar" ? ["أحد", "اثنين", "ثلاثاء", "أربعاء", "خميس", "جمعة", "سبت"][i] : ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][i]}</span>)}
             {Array.from({ length: lead }, (_, i) => <span key={`x${i}`} className="border-e border-b border-line bg-ground" />)}
             {Array.from({ length: total }, (_, i) => { const d = iso(y, m - 1, i + 1), off = (!!min && d < min) || (!!max && d > max); return <button key={d} type="button" data-date={d} disabled={off} aria-selected={d === v} onClick={() => choose(d)} aria-label={fmt(d, { dateStyle: "full" })} className={cn("num h-10.5 border-e border-b border-line text-base font-medium -outline-offset-3 hover:bg-office disabled:bg-ground disabled:text-muted/45", d === v && "bg-brand font-bold text-white hover:bg-brand")}>{i + 1}</button>; })}
           </div>

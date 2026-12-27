@@ -340,4 +340,13 @@ create table contact_messages (
 );
 `,
   },
+  {
+    // Arrival is recorded before departure, and a guest may ask for another hotel instead of the one recommended.
+    id: "002_arrival_and_alternative",
+    sql: /* sql */ `
+alter table bookings add column checked_in_at timestamptz;
+alter table referral_requests add column alternative_requested_at timestamptz, add column alternative_note text not null default '';
+alter table hotel_offers add column passed_at timestamptz;
+`,
+  },
 ];

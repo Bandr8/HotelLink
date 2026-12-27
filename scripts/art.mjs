@@ -1,11 +1,11 @@
-// Draws the demo hotels as voucher vignettes: one aubergine ink on pale paper, shaded with ruled lines like an engraving.
+// Draws the demo hotels as voucher vignettes: one blue ink on pale paper, shaded with ruled lines like an engraving.
 // Run: node scripts/art.mjs
 import { writeFileSync } from "node:fs";
-const INK = "#452a5c", PAPER = "#eee8f2", WHITE = "#fff", LIT = "#d9b872", TINT = "#ddd5e3";
+const INK = "#1d329f", PAPER = "#eef5fe", WHITE = "#fff", LIT = "#f9dd80", TINT = "#c4dcf4";
 const W = 960, H = 640, G = 540;
 const hotels = [
-  ["nakheel", "tower", "arch", "slats"], ["sidra", "block", "lattice", "buttons"], ["rimal", "balcony", "flat", "arches"],
-  ["wadi", "najdi", "arch", "triangles"], ["murabba", "court", "lattice", "slats"], ["yasmin", "balcony", "arch", "arches"],
+  ["nakheel", "tower", "arch", "slats"], ["sidra", "block", "lattice", "buttons"], ["suites", "balcony", "flat", "arches"],
+  ["wadi", "najdi", "arch", "triangles"], ["murabba", "court", "lattice", "slats"], ["rukn", "balcony", "arch", "arches"],
   ["marsa", "sail", "flat", "buttons"], ["rawdah", "najdi", "lattice", "triangles"], ["qurtubah", "court", "arch", "arches"],
 ];
 const r1 = (n) => Math.round(n * 10) / 10;

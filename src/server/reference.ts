@@ -14,7 +14,7 @@ export const HOTEL_ROLES = ["owner", "manager", "receptionist", "finance"] as co
 export const ROLES = [
   ["owner", "hotel", "مالك الفندق", "Hotel owner"],
   ["manager", "hotel", "مدير الفندق", "Hotel manager"],
-  ["receptionist", "hotel", "موظف استقبال", "Receptionist"],
+  ["receptionist", "hotel", "الاستقبال", "Front desk"],
   ["finance", "hotel", "المدير المالي", "Finance manager"],
   ["platform_admin", "platform", "مدير المنصة", "Platform administrator"],
   ["platform_finance", "platform", "مالية المنصة", "Platform finance"],
@@ -55,7 +55,7 @@ const CITIES: [string, string, string, number, number, [string, string, string, 
     ["ruh-yasmin", "الياسمين", "Al Yasmin", 24.8241, 46.6436], ["ruh-nakheel", "النخيل", "An Nakheel", 24.7464, 46.6386],
     ["ruh-sulaimaniyah", "السليمانية", "As Sulimaniyah", 24.7057, 46.7059], ["ruh-malaz", "الملز", "Al Malaz", 24.6667, 46.7333],
     ["ruh-diriyah", "الدرعية", "Diriyah", 24.7343, 46.5746], ["ruh-qurtubah", "قرطبة", "Qurtubah", 24.8143, 46.7363],
-    ["ruh-murabba", "المربع", "Al Murabba", 24.6475, 46.7101],
+    ["ruh-murabba", "المربع", "Al Murabba", 24.6475, 46.7101], ["ruh-wurud", "الورود", "Al Wurud", 24.7268, 46.6751],
   ]],
   ["jeddah", "جدة", "Jeddah", 21.5433, 39.1728, [
     ["jed-corniche", "الكورنيش", "Corniche", 21.5996, 39.1066], ["jed-rawdah", "الروضة", "Ar Rawdah", 21.5647, 39.1536],
@@ -96,7 +96,7 @@ export async function seedReference(d: Database) {
     // Starting terms only: an administrator edits or replaces them from the commission page.
     await q.query(
       `insert into commission_agreements(label,commission_kind,commission_value,fee_kind,fee_value,valid_from)
-       values ('الشروط الافتراضية للشبكة','percentage',800,'percentage',300,'2020-01-01')`,
+       values ('الشروط الافتراضية للشبكة','percentage',600,'percentage',400,'2020-01-01')`,
     );
   });
 }

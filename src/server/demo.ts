@@ -1,7 +1,9 @@
 import type { Database } from "./db";
 import { hashPassword } from "./auth";
 import { registerHotel } from "./hotels";
-import { saveReferral } from "./referrals";
+import { getReferral, saveReferral } from "./referrals";
+import { submitOffer } from "./offers";
+import { mustUuid, type Actor } from "./core";
 import { splitBooking, vatIncluded, type Terms } from "@/core/commission";
 import { addDays, today } from "@/core/dates";
 import { distanceKm } from "@/core/geo";
@@ -12,20 +14,20 @@ import { distanceKm } from "@/core/geo";
  */
 export const DEMO_PASSWORD = "nuzullink-demo";
 export const DEMO_USERS = [
-  { key: "a", email: "reception@nakheel.demo", ar: "سارة، استقبال فندق نخلة العليا", en: "Sara, reception at Nakhlat Al Olaya", note_ar: "الفندق المُحيل", note_en: "Referring hotel" },
-  { key: "b", email: "manager@sidra.demo", ar: "خالد، مدير فندق سدرة السليمانية", en: "Khalid, manager at Sidrat As Sulimaniyah", note_ar: "الفندق المستقبل", note_en: "Receiving hotel" },
-  { key: "owner", email: "owner@nakheel.demo", ar: "نورة، مالكة فندق نخلة العليا", en: "Noura, owner of Nakhlat Al Olaya", note_ar: "كل صلاحيات الفندق", note_en: "Full hotel access" },
+  { key: "a", email: "reception@nakheel.demo", ar: "نورة، استقبال فندق نخلة العليا", en: "Noura, front desk at Nakhlat Al Olaya", note_ar: "الفندق المحيل", note_en: "Referring hotel" },
+  { key: "b", email: "reception@sidra.demo", ar: "سارة، استقبال فندق سدرة السليمانية", en: "Sara, front desk at Sidrat As Sulimaniyah", note_ar: "الفندق المستضيف", note_en: "Hosting hotel" },
+  { key: "owner", email: "owner@nakheel.demo", ar: "عبدالعزيز، مالك فندق نخلة العليا", en: "Abdulaziz, owner of Nakhlat Al Olaya", note_ar: "كل صلاحيات الفندق", note_en: "Full hotel access" },
   { key: "admin", email: "admin@nuzullink.demo", ar: "مدير المنصة", en: "Platform administrator", note_ar: "إدارة NuzulLink", note_en: "NuzulLink team" },
 ] as const;
 
 type H = [slug: string, ar: string, en: string, stars: number, cat: string, city: string, hood: string, lat: number, lng: number, price: number, rooms: number, amen: string[], owner: string];
 const HOTELS: H[] = [
-  ["nakheel", "فندق نخلة العليا", "Nakhlat Al Olaya Hotel", 4, "hotel", "riyadh", "ruh-olaya", 24.6978, 46.6852, 470, 64, ["parking", "wifi", "gym", "prayer", "restaurant", "meeting"], "نورة السالم"],
+  ["nakheel", "فندق نخلة العليا", "Nakhlat Al Olaya Hotel", 4, "hotel", "riyadh", "ruh-olaya", 24.6978, 46.6852, 470, 64, ["parking", "wifi", "gym", "prayer", "restaurant", "meeting"], "عبدالعزيز السالم"],
   ["sidra", "فندق سدرة السليمانية", "Sidrat As Sulimaniyah Hotel", 4, "hotel", "riyadh", "ruh-sulaimaniyah", 24.7031, 46.7012, 440, 80, ["parking", "wifi", "pool", "gym", "family_floor", "prayer", "restaurant"], "خالد المطيري"],
-  ["rimal", "أجنحة رمال الملقا", "Rimal Al Malqa Suites", 4, "serviced_apartments", "riyadh", "ruh-malqa", 24.8021, 46.6163, 520, 45, ["parking", "wifi", "family_floor", "kids", "accessible"], "ريم العتيبي"],
+  ["suites", "أجنحة النخيل", "An Nakheel Suites", 4, "serviced_apartments", "riyadh", "ruh-wurud", 24.7299, 46.6722, 470, 45, ["parking", "wifi", "family_floor", "kids", "accessible"], "ريم العتيبي"],
   ["wadi", "منتجع وادي الدرعية", "Wadi Diriyah Resort", 5, "resort", "riyadh", "ruh-diriyah", 24.7391, 46.5788, 980, 110, ["parking", "wifi", "pool", "gym", "restaurant", "airport", "meeting", "prayer", "kids"], "فهد الدوسري"],
   ["murabba", "فندق مجلس المربع", "Majlis Al Murabba Hotel", 3, "hotel", "riyadh", "ruh-murabba", 24.6502, 46.7079, 260, 52, ["wifi", "prayer", "late_checkin"], "ماجد الحربي"],
-  ["yasmin", "فندق ركن الياسمين", "Rukn Al Yasmin Hotel", 4, "hotel", "riyadh", "ruh-yasmin", 24.8205, 46.6489, 410, 58, ["parking", "wifi", "gym", "accessible", "prayer"], "هند القحطاني"],
+  ["rukn", "فندق ركن العليا", "Rukn Al Olaya Hotel", 4, "hotel", "riyadh", "ruh-olaya", 24.7166, 46.6795, 410, 58, ["parking", "wifi", "gym", "accessible", "prayer"], "هند القحطاني"],
   ["marsa", "فندق مرسى الكورنيش", "Marsa Corniche Hotel", 5, "hotel", "jeddah", "jed-corniche", 21.5968, 39.1092, 860, 130, ["parking", "wifi", "pool", "gym", "restaurant", "airport", "prayer"], "عمر باوزير"],
   ["rawdah", "فندق بيت الروضة", "Bayt Ar Rawdah Hotel", 4, "hotel", "jeddah", "jed-rawdah", 21.5661, 39.1561, 430, 70, ["parking", "wifi", "family_floor", "prayer", "restaurant"], "ليلى الغامدي"],
 ];
@@ -70,8 +72,8 @@ export async function seedDemo(d: Database) {
   await d.query("insert into notifications(permission,type,params,link) values ('admin.hotels','hotel_registered',$1::jsonb,'/admin/verification')", [JSON.stringify({ hotel_ar: PENDING[1], hotel_en: PENDING[2] })]);
 
   const staff: [string, string, string, string][] = [
-    ["nakheel", "سارة الأحمد", "reception@nakheel.demo", "receptionist"], ["nakheel", "عبدالله الشمري", "finance@nakheel.demo", "finance"],
-    ["sidra", "خالد العنزي", "manager@sidra.demo", "manager"], ["sidra", "منى الزهراني", "reception@sidra.demo", "receptionist"],
+    ["nakheel", "نورة السالم", "reception@nakheel.demo", "receptionist"], ["nakheel", "عبدالله الشمري", "finance@nakheel.demo", "finance"],
+    ["sidra", "خالد العنزي", "manager@sidra.demo", "manager"], ["sidra", "سارة العتيبي", "reception@sidra.demo", "receptionist"],
   ];
   const userOf: Record<string, string> = { ...owners };
   for (const [slug, name, email, role] of staff) {
@@ -82,8 +84,8 @@ export async function seedDemo(d: Database) {
   const slugs = HOTELS.map((h) => h[0]);
   const info = Object.fromEntries(HOTELS.map((h) => [h[0], h]));
   const partnerships: [string, string, string][] = [
-    ["nakheel", "sidra", "active"], ["nakheel", "rimal", "active"], ["nakheel", "wadi", "active"], ["nakheel", "yasmin", "active"], ["nakheel", "marsa", "active"], ["murabba", "nakheel", "pending"],
-    ["sidra", "rimal", "active"], ["sidra", "yasmin", "active"], ["sidra", "wadi", "active"], ["rimal", "yasmin", "active"], ["marsa", "rawdah", "active"], ["murabba", "sidra", "active"], ["rimal", "wadi", "active"],
+    ["nakheel", "sidra", "active"], ["nakheel", "suites", "active"], ["nakheel", "wadi", "active"], ["nakheel", "rukn", "active"], ["nakheel", "marsa", "active"], ["murabba", "nakheel", "pending"],
+    ["sidra", "suites", "active"], ["sidra", "rukn", "active"], ["sidra", "wadi", "active"], ["suites", "rukn", "active"], ["marsa", "rawdah", "active"], ["murabba", "sidra", "active"], ["suites", "wadi", "active"],
   ];
   for (const [x, y, st] of partnerships) {
     const [a, b] = [ids[x], ids[y]].sort();
@@ -94,7 +96,7 @@ export async function seedDemo(d: Database) {
   await d.query("insert into partner_preferences(hotel_id,partner_id,is_preferred) values ($1,$2,true)", [ids.nakheel, ids.sidra]);
   await d.query(
     `insert into commission_agreements(label,referring_hotel_id,receiving_hotel_id,commission_kind,commission_value,fee_kind,fee_value,valid_from,created_by)
-     values ('اتفاقية نخلة العليا وسدرة السليمانية',$1,$2,'percentage',1000,'percentage',300,'2020-01-01',$3), ('شروط منتجع وادي الدرعية',null,$4,'fixed_room_night',6000,'percentage',300,'2020-01-01',$3)`, [ids.nakheel, ids.sidra, admin, ids.wadi]);
+     values ('اتفاقية نخلة العليا وسدرة السليمانية',$1,$2,'percentage',600,'percentage',400,'2020-01-01',$3), ('شروط منتجع وادي الدرعية',null,$4,'fixed_room_night',6000,'percentage',400,'2020-01-01',$3)`, [ids.nakheel, ids.sidra, admin, ids.wadi]);
   const agreements = await d.query("select * from commission_agreements");
   const pick = (a: string, b: string) => agreements.find((g) => g.referring_hotel_id === a && g.receiving_hotel_id === b) ?? agreements.find((g) => !g.referring_hotel_id && g.receiving_hotel_id === b) ?? agreements.find((g) => !g.receiving_hotel_id);
   const rooms = await d.query("select * from room_types where kind in ('standard','apartment') and capacity=2");
@@ -104,6 +106,8 @@ export async function seedDemo(d: Database) {
   const active = partnerships.filter((p) => p[2] === "active");
   const partnersOf = (s: string) => active.filter((p) => p.includes(s)).map((p) => (p[0] === s ? p[1] : p[0])).filter((o) => info[o][5] === info[s][5]);
   const code = (p: string, n: number) => `${p}-D${String(n).padStart(5, "0")}`;
+  // Referral numbers of the past, in the order they were sent.
+  const number = (n: number) => String(4600 + n).padStart(6, "0");
   let n = 0;
   const settle: Record<string, string[]> = {};
 
@@ -125,7 +129,7 @@ export async function seedDemo(d: Database) {
         const r = await q.one(
           `insert into referral_requests(code,hotel_id,created_by,guest_id,rooms,guests_count,check_in,check_out,room_kind,budget,budget_basis,city_id,neighborhood_id,radius_km,min_stars,status,guest_consent_at,offers_deadline,submitted_at,sent_to_guest_at,closed_at,created_at,updated_at)
            values ($1,$2,$3,$4,$5,$6,$7,$8,'any',$9,'per_room',$10,$11,25,3,$12,$13,$13::timestamptz + interval '6 hours',$13,$13::timestamptz + interval '1 hour',$13::timestamptz + interval '6 hours',$13,$13) returning id`,
-          [code("NL", n), ids[from], userOf[from], g.id, nRooms, nRooms * 2, checkIn, checkOut, 60000, info[from][5], hood.id, outcome === "refunded" ? "cancelled" : outcome, at]);
+          [number(n), ids[from], userOf[from], g.id, nRooms, nRooms * 2, checkIn, checkOut, 60000, info[from][5], hood.id, outcome === "refunded" ? "cancelled" : outcome, at]);
         // The main demo pair gets the larger share so both dashboards have a story to tell.
         const winner = from === "nakheel" && rand() < 0.5 ? "sidra" : from === "sidra" && rand() < 0.4 ? "nakheel" : targets[Math.floor(rand() * targets.length)];
         for (const to of targets) {
@@ -148,11 +152,11 @@ export async function seedDemo(d: Database) {
           if (!won) continue;
           const past = checkOut < t, st = outcome === "refunded" ? "refunded" : past ? "completed" : "confirmed";
           const b = await q.one(
-            `insert into bookings(code,referral_id,offer_id,referring_hotel_id,receiving_hotel_id,guest_name,guest_phone,rooms,room_type_id,check_in,check_out,total,vat_rate_bps,vat_amount,status,hold_expires_at,terms_accepted_at,terms_version,confirmed_at,completed_at,cancelled_at,cancelled_by,cancel_reason,created_at,updated_at)
-             values ($1,$2,$3,$4,$5,$6,'+966500000000',$7,$8,$9,$10,$11,1500,$12,$13,$14::timestamptz + interval '3 hours',$14,'demo',$14::timestamptz + interval '2 hours',$15,$16,$17,$18,$14::timestamptz + interval '2 hours',$14) returning id`,
-            [code("BK", n), r.id, o.id, ids[from], ids[to], GUESTS[n % 5], nRooms, rt.id, checkIn, checkOut, total, vatIncluded(total, 1500), st, at, st === "completed" ? `${checkOut}T13:00:00+03:00` : null, st === "refunded" ? at : null, st === "refunded" ? "guest" : null, st === "refunded" ? "guest_request" : null]);
-          for (const e of st === "refunded" ? ["awaiting_payment", "paid", "confirmed", "cancelled", "refunded"] : st === "completed" ? ["awaiting_payment", "paid", "confirmed", "completed"] : ["awaiting_payment", "paid", "confirmed"])
-            await q.query("insert into booking_events(booking_id,status,created_at) values ($1,$2,$3)", [b.id, e, e === "completed" ? `${checkOut}T13:00:00+03:00` : at]);
+            `insert into bookings(code,referral_id,offer_id,referring_hotel_id,receiving_hotel_id,guest_name,guest_phone,rooms,room_type_id,check_in,check_out,total,vat_rate_bps,vat_amount,status,hold_expires_at,terms_accepted_at,terms_version,confirmed_at,completed_at,cancelled_at,cancelled_by,cancel_reason,created_at,updated_at,checked_in_at)
+             values ($1,$2,$3,$4,$5,$6,'+966500000000',$7,$8,$9,$10,$11,1500,$12,$13,$14::timestamptz + interval '3 hours',$14,'demo',$14::timestamptz + interval '2 hours',$15,$16,$17,$18,$14::timestamptz + interval '2 hours',$14,$19) returning id`,
+            [code("BK", n), r.id, o.id, ids[from], ids[to], GUESTS[n % 5], nRooms, rt.id, checkIn, checkOut, total, vatIncluded(total, 1500), st, at, st === "completed" ? `${checkOut}T13:00:00+03:00` : null, st === "refunded" ? at : null, st === "refunded" ? "guest" : null, st === "refunded" ? "guest_request" : null, st !== "refunded" && checkIn < t ? `${checkIn}T16:00:00+03:00` : null]);
+          for (const e of st === "refunded" ? ["awaiting_payment", "paid", "confirmed", "cancelled", "refunded"] : st === "completed" ? ["awaiting_payment", "paid", "confirmed", "checked_in", "completed"] : checkIn < t ? ["awaiting_payment", "paid", "confirmed", "checked_in"] : ["awaiting_payment", "paid", "confirmed"])
+            await q.query("insert into booking_events(booking_id,status,created_at) values ($1,$2,$3)", [b.id, e, e === "completed" ? `${checkOut}T13:00:00+03:00` : e === "checked_in" ? `${checkIn}T16:00:00+03:00` : at]);
           const p = await q.one("insert into payments(booking_id,provider,mode,method,card_last4,amount,status,checkout_ref,provider_ref,created_at,settled_at) values ($1,'sandbox','test','mada','2201',$2,$3,$4,$5,$6,$6) returning id",
             [b.id, total, st === "refunded" ? "refunded" : "succeeded", `sbx_demo_${n}`, `sbx_py_demo_${n}`, at]);
           if (st === "refunded") await q.query("insert into refunds(payment_id,booking_id,amount,reason,status,provider_ref,created_at,settled_at) values ($1,$2,$3,'guest_request','succeeded',$4,$5,$5)", [p.id, b.id, total, `sbx_rf_demo_${n}`, at]);
@@ -184,15 +188,48 @@ export async function seedDemo(d: Database) {
     }
     await q.query("insert into audit_logs(actor_type,actor_name,action,entity,detail) values ('system','NuzulLink','demo.seeded','platform',$1::jsonb)", [JSON.stringify({ referrals: n })]);
   });
-  // One open request, so the demo starts with something waiting for an answer.
-  await saveReferral(d, {
-    userId: userOf.sidra, name: "خالد العنزي", email: "manager@sidra.demo", mustChange: false, hotelId: ids.sidra, hotelName: { ar: info.sidra[1], en: info.sidra[2] },
-    hotelStatus: "verified", hotelCode: null, role: "manager", platform: false, perms: new Set(["referral.create"]), ip: null,
-  }, {
-    guest_name: "ضيف تجريبي", guest_phone: "0500000000", rooms: 2, guests_count: 4, check_in: addDays(t, 1), check_out: addDays(t, 4), room_kind: "any", budget: 1100, budget_basis: "total",
-    city_id: "riyadh", neighborhood_id: "ruh-sulaimaniyah", radius_km: 15, min_stars: 4, needs: ["parking"], notes: "يفضّل الضيف طابقًا هادئًا.", match_mode: "auto", response_hours: 48, consent: true,
+  // Three open requests, so both demo desks start with something on the page: one to answer, one already answered, and one that came too late.
+  const desk = (slug: string): Actor => ({
+    userId: userOf[slug], name: "", email: "", mustChange: false, hotelId: ids[slug], hotelName: { ar: info[slug][1], en: info[slug][2] },
+    hotelStatus: "verified", hotelCode: null, role: "receptionist", platform: false, perms: new Set(["referral.create", "offer.manage"]), ip: null,
+  });
+  const ask = (slug: string, over: object) => saveReferral(d, desk(slug), {
+    guest_name: "ضيف تجريبي", guest_phone: "0500000000", room_kind: "any", budget_basis: "total", city_id: "riyadh", radius_km: 15, min_stars: 4, match_mode: "manual", response_hours: 48, consent: true, ...over,
+  });
+  const late = await ask("suites", { rooms: 1, guests_count: 2, check_in: addDays(t, 1), check_out: addDays(t, 3), budget: 480, neighborhood_id: "ruh-wurud", recipients: [ids.sidra] });
+  await d.query("update referral_requests set status='expired', offers_deadline=now() - interval '2 hours', submitted_at=now() - interval '8 hours', closed_at=now() - interval '2 hours', created_at=now() - interval '8 hours' where id=$1", [late.id]);
+  await d.query("update referral_recipients set status='closed', sent_at=now() - interval '8 hours' where referral_id=$1", [late.id]);
+  const answered = await ask("rukn", { rooms: 2, guests_count: 4, check_in: addDays(t, 2), check_out: addDays(t, 3), budget: 980, neighborhood_id: "ruh-olaya", recipients: [ids.sidra] });
+  await demoOffer(d, desk("sidra"), answered.id, 48000);
+  await ask("sidra", { rooms: 2, guests_count: 4, check_in: addDays(t, 1), check_out: addDays(t, 4), budget: 1100, neighborhood_id: "ruh-sulaimaniyah", needs: ["parking"], notes: "يفضّل الضيف طابقًا هادئًا.", match_mode: "auto" });
+  await d.query("delete from notifications where type <> 'hotel_registered' and type <> 'referral_received'");
+}
+
+/** One plausible offer from a demo hotel, through the same rules as an offer typed by hand. */
+async function demoOffer(d: Database, a: Actor, referralId: string, price?: number) {
+  const r = await d.one("select rooms, guests_count from referral_requests where id=$1", [referralId]);
+  const rt = await d.one("select * from room_types where hotel_id=$1 and is_active and capacity * $2::int >= $3 order by base_price limit 1", [a.hotelId, r.rooms, r.guests_count]);
+  const h = await d.one("select amenities from hotels where id=$1", [a.hotelId]);
+  if (!rt) return;
+  await submitOffer(d, a, referralId, {
+    room_type_id: rt.id, price_per_night: (price ?? rt.base_price) / 100, breakfast: rt.kind === "apartment" ? "none" : "included", includes: ["parking", "wifi"].filter((x) => h.amenities.includes(x)),
+    cancel_policy: "free_until", free_cancel_hours: 24, late_cancel_penalty: "first_night", notes: "", valid_hours: 24, availability: "held", confirmed: true,
   });
 }
+/** Demo mode only: the fictional hotels that have not answered yet send their offers at once, so one person can show the whole journey. */
+export async function demoAnswers(d: Database, a: Actor, referralId: string) {
+  if (process.env.DEMO_MODE !== "1") throw new Error("demo mode only");
+  await getReferral(d, a.hotelId!, referralId);
+  const waiting = await d.query(
+    `select h.id, h.name_ar, h.name_en, (select user_id from hotel_users u where u.hotel_id=h.id and u.is_active order by u.created_at limit 1) user_id
+     from referral_recipients rr join hotels h on h.id=rr.hotel_id where rr.referral_id=$1 and rr.status in ('sent','viewed') and h.is_demo`, [referralId]);
+  for (const h of waiting) await demoOffer(d, { userId: h.user_id, name: h.name_ar, email: "", mustChange: false, hotelId: h.id, hotelName: { ar: h.name_ar, en: h.name_en }, hotelStatus: "verified", hotelCode: null, role: "manager", platform: false, perms: new Set(["offer.manage"]), ip: null }, referralId);
+  return waiting.length;
+}
+/** The account that answers for a fictional hotel in a demo. Never returns one for a hotel that registered itself. */
+export const demoDesk = (d: Database, hotelId: string) => d.one(
+  `select u.email from hotel_users hu join users u on u.id=hu.user_id join hotels h on h.id=hu.hotel_id where hu.hotel_id=$1 and h.is_demo and hu.is_active and u.is_active and hu.role_id in ('receptionist','manager','owner')
+   order by array_position(array['receptionist','manager','owner'], hu.role_id) limit 1`, [mustUuid(hotelId)]);
 
 /** Demo mode only: wipes everything and starts again. */
 export async function resetDemo(d: Database) {

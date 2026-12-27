@@ -4,6 +4,7 @@ import { Locate, Plus, Trash } from "./icons";
 import { ActionForm, Check2, Chips, Field, Select, Submit, useT, type Action } from "./client";
 import { Button, Card, CardHead } from "./ui";
 import { MapView } from "./map";
+import { count } from "@/core/format";
 import { AMENITIES, CATEGORIES, ROOM_KINDS } from "@/core/labels";
 import { toast } from "sonner";
 
@@ -47,7 +48,7 @@ export function RegisterForm({ action, cities, hoods }: { action: Action; cities
         <Field label={t("رقم السجل التجاري", "Commercial registration number")} name="cr_number" inputMode="numeric" pattern="[0-9]{10}" dir="ltr" required hint={t("10 أرقام", "10 digits")} />
         <Field label={t("رقم ترخيص وزارة السياحة", "Ministry of Tourism licence number")} name="tourism_license" dir="ltr" required minLength={3} />
         <Field label={t("نوع المنشأة", "Property type")} name="category" required><Select name="category" options={opts(CATEGORIES)} /></Field>
-        <Field label={t("التصنيف بالنجوم", "Star rating")} name="stars" required><Select name="stars" defaultValue={4} options={[1, 2, 3, 4, 5].map((n) => [n, "★".repeat(n)])} /></Field>
+        <Field label={t("التصنيف بالنجوم", "Star rating")} name="stars" required><Select name="stars" defaultValue={4} options={[1, 2, 3, 4, 5].map((n) => [n, count(n, "star", lang)])} /></Field>
       </div></Card>
       <Card><CardHead title={t("الموقع", "Location")} /><div><LocationFields cities={cities} hoods={hoods} /></div></Card>
       <Card><CardHead title={t("الغرف والخدمات", "Rooms and amenities")} hint={t("يمكنك تعديلها وإضافة الصور بعد التسجيل.", "You can edit these and add photos after registering.")} /><div className="space-y-5 p-5">

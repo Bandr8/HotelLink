@@ -4,7 +4,7 @@ import { money, num, sep } from "@/core/format";
 import { useT } from "./client";
 
 type Series = { key: string; label: string; color: string };
-export const C1 = "#7a5692", C2 = "#b98a2f", C3 = "#47707d";
+export const C1 = "#3b53cf", C2 = "#d9577a", C3 = "#4a8fd6";
 /** Rounds the axis up so that its four gridlines fall on whole, readable numbers. */
 const nice = (m: number) => { const q = Math.max(1, m / 4), p = 10 ** Math.floor(Math.log10(q)); return 4 * [1, 2, 3, 4, 5, 10].map((x) => x * p).find((x) => x >= q)!; };
 const W = 640, H = 240, L = 56, B = 28, T = 12;
@@ -31,10 +31,10 @@ export function Chart({ rows, series, kind = "bar", unit = "count", x = "label" 
         <svg viewBox={`0 0 ${W} ${H}`} className="block w-full" role="img" aria-labelledby={id} direction="ltr">
           <title id={id}>{series.map((s) => s.label).join(" / ")}</title>
           {[0, 0.25, 0.5, 0.75, 1].map((k) => (
-            <g key={k}><line x1={rtl ? 0 : L} x2={rtl ? W - L : W} y1={y(max * k)} y2={y(max * k)} stroke="#ddd5e3" />
-              <text x={rtl ? W - L + 8 : L - 8} y={y(max * k) + 4} textAnchor={rtl ? "start" : "end"} fontSize="13" fill="#655871">{tick(max * k)}</text></g>
+            <g key={k}><line x1={rtl ? 0 : L} x2={rtl ? W - L : W} y1={y(max * k)} y2={y(max * k)} stroke="#d5ddef" />
+              <text x={rtl ? W - L + 8 : L - 8} y={y(max * k) + 4} textAnchor={rtl ? "start" : "end"} fontSize="13" fill="#475581">{tick(max * k)}</text></g>
           ))}
-          {hover !== null && <rect x={px(hover) - band / 2} y={T} width={band} height={H - T - B} fill="#eee8f2" />}
+          {hover !== null && <rect x={px(hover) - band / 2} y={T} width={band} height={H - T - B} fill="#eef5fe" />}
           {kind === "bar"
             ? rows.map((r, i) => series.map((s, j) => {
                 const v = r[s.key], h = H - B - y(v), left = px(i) + (rtl ? -1 : 1) * ((j - (series.length - 1) / 2) * (bw + 2)) - bw / 2;
@@ -45,7 +45,7 @@ export function Chart({ rows, series, kind = "bar", unit = "count", x = "label" 
                 return <g key={s.key}><path d={`M${px(0)},${H - B}L${p.join("L")}L${px(last)},${H - B}z`} fill={s.color} opacity=".1" /><path d={`M${p.join("L")}`} fill="none" stroke={s.color} strokeWidth="2.5" strokeLinejoin="miter" />
                   {(hover ?? last) >= 0 && <circle cx={px(hover ?? last)} cy={y(rows[hover ?? last][s.key])} r="5" fill={s.color} stroke="#fff" strokeWidth="2" />}</g>;
               })}
-          {rows.map((r, i) => i % every === 0 && <text key={i} x={px(i)} y={H - 8} textAnchor="middle" fontSize="13" fill="#655871">{r[x]}</text>)}
+          {rows.map((r, i) => i % every === 0 && <text key={i} x={px(i)} y={H - 8} textAnchor="middle" fontSize="13" fill="#475581">{r[x]}</text>)}
           {rows.map((r, i) => <rect key={i} x={px(i) - band / 2} y={0} width={band} height={H} fill="transparent" tabIndex={0} aria-label={`${r[x]}: ${series.map((s) => `${s.label} ${f(r[s.key])}`).join(sep(lang))}`} onMouseEnter={() => setHover(i)} onFocus={() => setHover(i)} onBlur={() => setHover(null)} style={{ outline: "none" }} />)}
         </svg>
         {hover !== null && (

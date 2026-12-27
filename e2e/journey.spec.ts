@@ -1,60 +1,51 @@
 import { expect, test, type Page } from "@playwright/test";
-import { btn, choose, confirmDialog, login, offer, refer, share, signIn } from "./helpers";
-const NAKHEEL = "reception@nakheel.demo", SIDRA = "manager@sidra.demo", ADMIN = "admin@nuzullink.demo";
-const pay = async (g: Page, card = "success_mada") => {
-  await btn(g, /^ادفع/).click();
-  await g.waitForURL(/\/pay\/sandbox\//);
-  await g.check(`[name=card][value=${card}]`);
-  await btn(g, "تنفيذ الدفع التجريبي").click();
-  await g.waitForURL(/\/b\//);
-};
+import { btn, confirmDialog, login, offer, openRequest, refer, review, share, signIn } from "./helpers";
+const NAKHEEL = "reception@nakheel.demo", SIDRA = "reception@sidra.demo", ADMIN = "admin@nuzullink.demo";
+const HOTEL = "فندق سدرة السليمانية", CONFIRM = /^الغرف متاحة/, PAY = /^تأكيد الدفع التجريبي/;
 
 test("the full journey, from a full hotel to a settled commission", async ({ browser }) => {
   const desk = await signIn(browser, NAKHEEL), sidra = await signIn(browser, SIDRA), admin = await signIn(browser, ADMIN);
   const r = await refer(desk, "عبدالله الحربي");
-  await sidra.goto("/app/inbox");
-  await sidra.locator("main li", { hasText: r.code }).getByRole("link").click();
-  await sidra.waitForURL(/inbox\/[0-9a-f-]{36}/);
+  await openRequest(sidra, r.code);
   await expect(sidra.locator("body")).not.toContainText("الحربي");
   await expect(sidra.locator("body")).not.toContainText("1234567");
   await offer(sidra, r.code, "480");
-  const link = await share(desk, r.url);
+  await expect(sidra.locator("main")).toContainText("2,592");
+  const link = await share(desk, r.url, HOTEL);
 
   const phone = await (await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })).newPage();
-  await choose(phone, link, "فندق سدرة السليمانية");
-  await btn(phone, /متابعة لدفع/).click();
+  await review(phone, link, HOTEL, "عبدالله سالم الحربي");
 
   // Declined card: nothing is booked, and the guest can try again.
-  await phone.waitForURL(/\/pay\/sandbox\//);
-  await phone.check("[name=card][value=declined]");
-  await btn(phone, "تنفيذ الدفع التجريبي").click();
+  await phone.getByText("تجربة عملية مرفوضة").click();
+  await phone.getByText("البطاقة مرفوضة").click();
+  await btn(phone, PAY).click();
   await expect(phone.getByText("رفض البنك البطاقة.")).toBeVisible();
   await expect(phone.getByText("الغرف محجوزة لك لمدة")).toBeVisible();
   // The same payment opened in two tabs settles once.
-  await btn(phone, /^ادفع/).click();
-  await phone.waitForURL(/\/pay\/sandbox\//);
   const second = await phone.context().newPage();
-  await second.goto(phone.url());
-  await btn(phone, "تنفيذ الدفع التجريبي").click();
-  await expect(phone.getByRole("heading", { name: "حجزك مؤكد" })).toBeVisible();
-  await btn(second, "تنفيذ الدفع التجريبي").click();
-  await expect(second.getByRole("heading", { name: "حجزك مؤكد" })).toBeVisible();
-  await expect(phone.getByText("دفع تجريبي").first()).toBeVisible();
-  const code = (await phone.locator("h1 + p bdi").innerText()).trim();
+  await second.goto(link);
+  await btn(phone, PAY).click();
+  await expect(phone.getByRole("heading", { name: "حجزك مؤكّد" })).toBeVisible();
+  await btn(second, PAY).click();
+  await expect(second.getByRole("heading", { name: "حجزك مؤكّد" })).toBeVisible();
+  await expect(phone.getByText(/دفع تجريبي/).first()).toBeVisible();
+  const code = (await phone.getByText(/^BK-/).first().innerText()).trim();
   await phone.getByRole("link", { name: "إيصال الدفع" }).click();
-  await expect(phone.getByText("1,440").first()).toBeVisible();
+  await expect(phone.getByText("2,880").first()).toBeVisible();
 
   // Both hotels see the booking; the receiving one now has the guest's details.
   for (const p of [desk, sidra]) {
     await p.goto("/app/bookings");
-    await p.locator("main a", { hasText: code }).first().click();
+    await p.locator("main tr, main li").filter({ hasText: code }).getByRole("link").first().click();
     await expect(p.locator("main")).toContainText("عبدالله سالم الحربي");
   }
-  await confirmDialog(sidra, "تسجيل اكتمال الإقامة", "نعم، اكتملت");
-  await expect(sidra.getByText("مكتمل").first()).toBeVisible();
+  await btn(sidra, "تسجيل الوصول").click();
+  await confirmDialog(sidra, "تأكيد المغادرة", "نعم، سجّل المغادرة");
+  await expect(sidra.getByText("مكتمل").filter({ visible: true }).first()).toBeVisible();
 
   await admin.goto("/admin/commissions");
-  const row = admin.locator("tr", { hasText: /\D144\D/ }).filter({ hasText: "1,440" });
+  const row = admin.locator("tr", { hasText: "172.80" }).filter({ hasText: "2,880" });
   await expect(row).toHaveCount(1);
   await row.getByRole("checkbox").check();
   await btn(admin, "اعتماد المحدد").click();
@@ -72,27 +63,34 @@ test("the full journey, from a full hotel to a settled commission", async ({ bro
   await expect(admin.locator("tbody tr").first()).toBeVisible();
 });
 
-test("two offers, unconfirmed availability, then the guest cancels and is refunded", async ({ browser }) => {
-  const desk = await signIn(browser, NAKHEEL), sidra = await signIn(browser, SIDRA), wadi = await signIn(browser, "owner@wadi.demo").catch(() => null);
+test("the guest asks for another hotel, waits for its rooms, then cancels and is refunded", async ({ browser }) => {
+  const desk = await signIn(browser, NAKHEEL), sidra = await signIn(browser, SIDRA), suites = await signIn(browser, "owner@suites.demo");
   const r = await refer(desk, "نورة القحطاني");
   await offer(sidra, r.code, "450", "on_request");
-  if (wadi) await offer(wadi, r.code, "520");
-  const link = await share(desk, r.url);
+  await offer(suites, r.code, "470");
+  const link = await share(desk, r.url, "أجنحة النخيل");
   const g = await (await browser.newContext()).newPage();
   await g.goto(link);
-  await expect(g.getByRole("radio")).toHaveCount(wadi ? 2 : 1);
+  await expect(g.getByRole("heading", { name: "أجنحة النخيل" })).toBeVisible();
+  await expect(g.locator("body")).not.toContainText(HOTEL);
   await expect(g.locator("body")).not.toContainText("عمولة");
-  await choose(g, link, "فندق سدرة السليمانية", "نورة القحطاني");
-  await btn(g, "اطلب تأكيد التوفر").click();
+  await btn(g, "اطلب بديلًا").click();
+  await g.getByRole("dialog").getByRole("button", { name: "إرسال الطلب" }).click();
+  await expect(g.getByText("وصل طلبك إلى الفندق")).toBeVisible();
+  expect(await share(desk, r.url, HOTEL)).toBe(link);
+
+  await review(g, link, HOTEL, "نورة القحطاني");
+  await btn(g, "اطلب تأكيد الغرف").click();
   await expect(g.getByText("ننتظر تأكيد الفندق")).toBeVisible();
-  await expect(btn(g, /^ادفع/)).toHaveCount(0);
-  await sidra.goto("/app/bookings");
-  await sidra.locator("main tbody a").first().click();
-  await btn(sidra, "الغرف متاحة، أكّد").click();
-  await expect(btn(sidra, "الغرف متاحة، أكّد")).toHaveCount(0);
+  await expect(btn(g, PAY)).toHaveCount(0);
+  await openRequest(sidra, r.code);
+  await sidra.locator("main a[href^='/app/bookings/']").first().click();
+  await expect(sidra.locator("main")).not.toContainText("القحطاني");
+  await btn(sidra, CONFIRM).click();
+  await expect(btn(sidra, CONFIRM)).toHaveCount(0);
   await g.reload();
-  await pay(g);
-  await expect(g.getByRole("heading", { name: "حجزك مؤكد" })).toBeVisible();
+  await btn(g, PAY).click();
+  await expect(g.getByRole("heading", { name: "حجزك مؤكّد" })).toBeVisible();
   await confirmDialog(g, "إلغاء الحجز", "نعم، ألغِ الحجز");
   await expect(g.getByRole("heading", { name: "أُلغي الحجز" })).toBeVisible();
 });
@@ -150,16 +148,18 @@ test("a dispute holds the commission until the platform decides", async ({ brows
 test("the calendar sets a stay and refuses past days", async ({ browser }) => {
   const p = await signIn(browser, NAKHEEL);
   await p.goto("/app/referrals/new");
-  const before = await p.locator("[name=check_out]").inputValue();
-  await p.locator("#f-check_out").click();
+  await p.fill("[name=nights]", "2");
+  await p.getByText("إعدادات متقدمة").click();
+  await p.locator("#f-check_in").click();
   const cal = p.getByRole("dialog");
   await cal.locator("[data-next]").click();
   const day = cal.locator("[data-date$='-15']");
   const date = await day.getAttribute("data-date");
   await day.click();
-  await expect(p.locator("[name=check_out]")).toHaveValue(date!);
-  expect(date! > before).toBe(true);
+  await expect(p.locator("[name=check_in]")).toHaveValue(date!);
+  await expect(p.locator("[name=check_out]")).toHaveValue(date!.replace(/15$/, "17"));
   await p.locator("#f-check_in").click();
+  await p.getByRole("dialog").getByRole("button", { name: "الشهر السابق" }).click();
   await expect(p.getByRole("dialog").locator("[data-date]:disabled").first()).toBeVisible();
 });
 
@@ -177,9 +177,9 @@ test("agreement terms are checked and applied", async ({ browser }) => {
 test("customer and financial data stay with the right people", async ({ browser, request }) => {
   const desk = await signIn(browser, NAKHEEL);
   const r = await refer(desk, "ضيف سري");
-  const stranger = await signIn(browser, "owner@yasmin.demo").catch(() => signIn(browser, "owner@marsa.demo"));
+  const stranger = await signIn(browser, "owner@rukn.demo");
   await stranger.goto(r.url);
-  await expect(stranger.getByText("لا يوجد سند بهذا العنوان")).toBeVisible();
+  await expect(stranger.getByText("لا توجد صفحة بهذا العنوان")).toBeVisible();
   expect(await stranger.content()).not.toContain("ضيف سري");
   await stranger.goto("/admin");
   await expect(stranger).not.toHaveURL(/\/admin/);
@@ -199,7 +199,7 @@ test("customer and financial data stay with the right people", async ({ browser,
 test("every page fits a phone, in both languages, without errors", async ({ browser }) => {
   test.setTimeout(120_000);
   const pages: Record<string, string[]> = {
-    "": ["/", "/about", "/how-it-works", "/contact", "/register", "/login", "/demo", "/terms", "/privacy"],
+    "": ["/", "/about", "/how-it-works", "/contact", "/register", "/login", "/demo", "/journey", "/terms", "/privacy"],
     "owner@nakheel.demo": ["/app", "/app/referrals", "/app/referrals/new", "/app/inbox", "/app/offers", "/app/bookings", "/app/partners", "/app/commissions", "/app/reports", "/app/profile", "/app/staff", "/app/settings", "/app/notifications"],
     [ADMIN]: ["/admin", "/admin/verification", "/admin/hotels", "/admin/partnerships", "/admin/referrals", "/admin/bookings", "/admin/bookings?tab=refunds", "/admin/commissions", "/admin/commissions?tab=settle", "/admin/commissions?tab=records", "/admin/commissions?tab=agreements", "/admin/revenue", "/admin/disputes?tab=closed", "/admin/settings", "/admin/settings?tab=roles", "/admin/settings?tab=users", "/admin/settings?tab=messages", "/admin/audit", "/admin/notifications"],
   };

@@ -5,7 +5,7 @@ import { notify } from "./notify";
 import { rankHotels, type Candidate, type MatchRequest, type SenderPrefs } from "@/core/matching";
 import { AMENITIES, ROOM_KINDS } from "@/core/labels";
 import { addDays, isDay, nightsBetween, today } from "@/core/dates";
-import { makeCode } from "@/core/codes";
+import { referralNumber } from "@/core/codes";
 import { saPhone } from "./hotels";
 
 const day = z.string().refine(isDay, "date");
@@ -18,7 +18,8 @@ const stay = z.object({
   needs: z.array(z.enum(Object.keys(AMENITIES) as [string, ...string[]])).max(12).default([]),
 });
 export const referralInput = stay.extend({
-  guest_name: z.string().trim().min(2).max(120), guest_phone: saPhone, guest_email: z.union([z.literal(""), z.email().max(200)]).default(""),
+  // The name may wait until the guest books: the desk only needs a number to send the link to.
+  guest_name: z.string().trim().max(120).refine((x) => !x || x.length > 1).default(""), guest_phone: saPhone, guest_email: z.union([z.literal(""), z.email().max(200)]).default(""),
   notes: z.string().trim().max(500).default(""), response_hours: z.coerce.number().int().min(1).max(72).default(6),
   match_mode: z.enum(["auto", "manual"]).default("auto"), recipients: z.array(z.string()).max(50).default([]), consent: z.boolean().default(false),
 });
@@ -42,6 +43,7 @@ export const FREE_ROOMS = (rt: string, from: string, to: string, except = "null:
 async function candidates(q: Db, me: string, v: { check_in: string; check_out: string }): Promise<(Candidate & Record<string, any>)[]> {
   const hotels = await q.query(
     `select h.id, h.status, h.city_id, h.lat, h.lng, h.stars, h.amenities, h.name_ar, h.name_en, h.category, n.name_ar hood_ar, n.name_en hood_en,
+            (select count(*) from referral_recipients x join referral_requests y on y.id = x.referral_id where y.hotel_id = h.id and x.hotel_id = $1 and x.sent_at > now() - interval '30 days') returned,
             pr.accepting_referrals, coalesce(p.status,'none') pstatus, coalesce(mine.is_preferred,false) preferred,
             (coalesce(mine.is_blocked,false) or coalesce(theirs.is_blocked,false)) blocked
      from hotels h join hotel_preferences pr on pr.hotel_id = h.id join neighborhoods n on n.id = h.neighborhood_id
@@ -53,7 +55,7 @@ async function candidates(q: Db, me: string, v: { check_in: string; check_out: s
   return hotels.map((h) => ({
     id: h.id, status: h.status, cityId: h.city_id, point: { lat: h.lat, lng: h.lng }, stars: h.stars, accepting: h.accepting_referrals, amenities: h.amenities,
     partnership: h.pstatus === "active" ? "active" : h.pstatus === "pending" ? "pending" : "none", preferred: h.preferred, blocked: h.blocked,
-    name_ar: h.name_ar, name_en: h.name_en, hood_ar: h.hood_ar, hood_en: h.hood_en, lat: h.lat, lng: h.lng,
+    name_ar: h.name_ar, name_en: h.name_en, hood_ar: h.hood_ar, hood_en: h.hood_en, lat: h.lat, lng: h.lng, returned: h.returned,
     rooms: rooms.filter((r) => r.hotel_id === h.id).map((r) => ({ kind: r.kind, capacity: r.capacity, free: r.free, basePrice: r.base_price })),
   }));
 }
@@ -76,7 +78,7 @@ export async function matchFor(q: Db, me: string, v: Stay) {
     origin, radius: Math.min(v.radius_km, p.max_radius_km),
     matches: rankHotels(req, prefs, list).map((m) => {
       const h = info.get(m.id)!;
-      return { ...m, name_ar: h.name_ar as string, name_en: h.name_en as string, hood_ar: h.hood_ar as string, hood_en: h.hood_en as string, stars: h.stars, preferred: h.preferred, partnership: h.partnership, lat: h.lat as number, lng: h.lng as number };
+      return { ...m, name_ar: h.name_ar as string, name_en: h.name_en as string, hood_ar: h.hood_ar as string, hood_en: h.hood_en as string, stars: h.stars, preferred: h.preferred, partnership: h.partnership, lat: h.lat as number, lng: h.lng as number, returned: h.returned as number };
     // Blocks are private: the other side only ever sees "not available".
     }).filter((m) => !m.reasons.includes("blocked")),
   };
@@ -114,6 +116,13 @@ async function dispatch(q: Db, me: HotelActor, ref: { id: string; code: string; 
   return sent;
 }
 
+async function freeNumber(q: Db) {
+  for (;;) {
+    const n = referralNumber();
+    if (!(await q.one("select 1 from referral_requests where code = $1", [n]))) return n;
+  }
+}
+
 export async function saveReferral(d: Database, a: Actor, raw: unknown, opts: { draft?: boolean; id?: string | null } = {}) {
   const me = hotelActor(a, "referral.create");
   const v = referralInput.parse(raw);
@@ -132,7 +141,7 @@ export async function saveReferral(d: Database, a: Actor, raw: unknown, opts: { 
         guest_consent_at=case when $16 then now() end, status=$17, updated_at=now() where id=$1`, [id, ...cols, v.consent, status]);
     } else {
       guestId = (await q.one("insert into guests(hotel_id,name,phone,email) values ($1,$2,$3,$4) returning id", [me.hotelId, v.guest_name, v.guest_phone, v.guest_email || null])).id;
-      code = makeCode("NL");
+      code = await freeNumber(q);
       id = (await q.one(
         `insert into referral_requests(code,hotel_id,created_by,guest_id,rooms,guests_count,check_in,check_out,room_kind,budget,budget_basis,city_id,neighborhood_id,radius_km,min_stars,needs,notes,match_mode,guest_consent_at,status)
          values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,case when $19 then now() end,$20) returning id`,
@@ -194,13 +203,13 @@ export async function getReferral(q: Db, hotelId: string, id: string) {
   return r ?? notFound();
 }
 export const referralRecipients = (q: Db, id: string) =>
-  q.query("select rr.*, h.name_ar, h.name_en, h.stars from referral_recipients rr join hotels h on h.id=rr.hotel_id where rr.referral_id=$1 order by rr.score desc", [id]);
+  q.query("select rr.*, h.name_ar, h.name_en, h.stars, n.name_ar hood_ar, n.name_en hood_en, c.name_ar city_ar, c.name_en city_en from referral_recipients rr join hotels h on h.id=rr.hotel_id join neighborhoods n on n.id=h.neighborhood_id join cities c on c.id=h.city_id where rr.referral_id=$1 order by rr.score desc", [id]);
 export const referralOffers = (q: Db, id: string) =>
-  q.query(`select o.*, h.name_ar, h.name_en, h.stars, h.category, rt.name_ar room_ar, rt.name_en room_en, rt.kind room_kind, rt.capacity, rr.distance_km, ac.mode, ac.confirmed_at
-    from hotel_offers o join hotels h on h.id=o.hotel_id join room_types rt on rt.id=o.room_type_id join referral_recipients rr on rr.id=o.recipient_id
+  q.query(`select o.*, h.name_ar, h.name_en, h.stars, h.category, n.name_ar hood_ar, n.name_en hood_en, c.name_ar city_ar, c.name_en city_en, rt.name_ar room_ar, rt.name_en room_en, rt.kind room_kind, rt.capacity, rr.distance_km, ac.mode, ac.confirmed_at
+    from hotel_offers o join hotels h on h.id=o.hotel_id join neighborhoods n on n.id=h.neighborhood_id join cities c on c.id=h.city_id join room_types rt on rt.id=o.room_type_id join referral_recipients rr on rr.id=o.recipient_id
     join availability_confirmations ac on ac.id=o.availability_id where o.referral_id=$1 order by array_position(array['accepted','active','rejected','expired','withdrawn'], o.status), o.total`, [id]);
 
-/** Receiving hotel's view. No guest name, phone or email: those are released only with a confirmed or paid booking. */
+/** Hosting hotel's view. No guest name, phone or email: those are released only with a confirmed or paid booking. */
 export async function getIncoming(q: Db, hotelId: string, id: string) {
   const r = await q.one(
     `select r.id, r.code, r.rooms, r.guests_count, r.check_in, r.check_out, r.nights, r.room_kind, r.budget, r.budget_basis, r.city_id, r.radius_km, r.min_stars, r.needs, r.notes,

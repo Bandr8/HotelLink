@@ -13,9 +13,9 @@ import * as K from "@/server/links";
 import * as B from "@/server/bookings";
 import * as C from "@/server/commissions";
 import * as Ad from "@/server/admin";
-import { sandboxResult } from "@/server/payments";
+import { getProvider, sandboxResult } from "@/server/payments";
 import { notify } from "@/server/notify";
-import { DEMO_PASSWORD, DEMO_USERS, resetDemo } from "@/server/demo";
+import { DEMO_PASSWORD, DEMO_USERS, demoAnswers, demoDesk, resetDemo } from "@/server/demo";
 import type { Database } from "@/server/db";
 
 async function guard(fn: () => Promise<Result>): Promise<Result> {
@@ -65,6 +65,22 @@ export async function demoLogin(key: string, _fd: FormData) {
     const u = DEMO_USERS.find((x) => x.key === key);
     if (!DEMO() || !u) throw new AppError("demo_only", "متاح في وضع العرض فقط.", "Available in demo mode only.");
     return { ok: true, redirect: (await openSession(u.email, DEMO_PASSWORD)).platform ? "/admin" : "/app" };
+  });
+}
+/** Demo only: continue as the other side of the same referral, so one person can show the whole journey. */
+export async function demoAs(hotelId: string, path: string, _fd: FormData) {
+  return guard(async () => {
+    const u = DEMO() ? await demoDesk(await getDb(), hotelId) : null;
+    if (!u || !/^\/app\/[\w/-]*$/.test(path)) throw new AppError("demo_only", "متاح لفنادق العرض التجريبي فقط.", "Available for the demo hotels only.");
+    await openSession(u.email, DEMO_PASSWORD);
+    return { ok: true, redirect: path };
+  });
+}
+export async function demoReplies(id: string, _fd: FormData) {
+  return signedIn(async (d, a) => {
+    if (!DEMO()) throw new AppError("demo_only", "متاح في وضع العرض فقط.", "Available in demo mode only.");
+    await demoAnswers(d, a, id);
+    return said("وصلت عروض الفنادق التجريبية.", "The demo hotels sent their offers.");
   });
 }
 export async function logoutAction(_fd: FormData) {
@@ -148,18 +164,19 @@ export async function referralSave(id: string | null, fd: FormData) {
 }
 export async function referralAdd(id: string, fd: FormData) { return signedIn(async (d, a) => { await R.addRecipients(d, a, id, fd.getAll("recipients").map(String)); return said("أُرسل الطلب إلى الفنادق المختارة.", "The request was sent to the chosen hotels."); }); }
 export async function referralCancel(id: string, fd: FormData) { return signedIn(async (d, a) => { await R.cancelReferral(d, a, id, s(fd, "reason")); return said("أُلغي الطلب.", "Request cancelled."); }); }
-export async function referralShare(id: string, fd: FormData) { return signedIn(async (d, a) => { await K.shareWithGuest(d, a, id, fd.getAll("offers").map(String)); return said("الرابط جاهز لإرساله إلى الضيف.", "The link is ready to send to the guest."); }); }
+export async function referralShare(id: string, offer: string, _fd: FormData) { return signedIn(async (d, a) => { await K.shareWithGuest(d, a, id, [offer]); return said("الرابط جاهز لإرساله إلى الضيف.", "The link is ready to send to the guest.", { redirect: `/app/referrals/${id}` }); }); }
 export async function linkRevoke(id: string, _fd: FormData) { return signedIn(async (d, a) => { await K.revokeLink(d, a, id); return said("أُوقف الرابط.", "Link revoked."); }); }
-export async function incomingDecline(id: string, fd: FormData) { return signedIn(async (d, a) => { await R.declineIncoming(d, a, id, s(fd, "reason")); return said("أُبلغ الفندق المُحيل باعتذاركم.", "The referring hotel was told you declined."); }); }
+export async function incomingDecline(id: string, fd: FormData) { return signedIn(async (d, a) => { await R.declineIncoming(d, a, id, s(fd, "reason")); return said("أُبلغ الفندق المحيل باعتذاركم.", "The referring hotel was told you declined."); }); }
 export async function offerSave(referral: string, offer: string | null, fd: FormData) {
   return signedIn(async (d, a) => {
     await O.submitOffer(d, a, referral, obj(fd, ["includes"], ["confirmed"]), offer);
-    return offer ? said("حُدّث العرض.", "Offer updated.", { redirect: `/app/inbox/${referral}` }) : said("أُرسل العرض إلى الفندق المُحيل.", "Offer sent to the referring hotel.", { redirect: `/app/inbox/${referral}` });
+    return offer ? said("حُدّث العرض.", "Offer updated.", { redirect: `/app/inbox/${referral}` }) : said("أُرسل العرض إلى الفندق المحيل.", "Offer sent to the referring hotel.", { redirect: `/app/inbox/${referral}` });
   });
 }
 export async function offerWithdraw(id: string, _fd: FormData) { return signedIn(async (d, a) => { await O.withdrawOffer(d, a, id); return said("سُحب العرض.", "Offer withdrawn."); }); }
 export async function bookingConfirm(id: string, _fd: FormData) { return signedIn(async (d, a) => { await B.confirmBooking(d, a, id); return said("تم التأكيد.", "Confirmed."); }); }
-export async function bookingComplete(id: string, _fd: FormData) { return signedIn(async (d, a) => { await B.completeBooking(d, a, id); return said("اكتملت الإقامة، وأصبحت العمولة تسير نحو الاستحقاق.", "Stay completed. The commission now moves towards eligibility."); }); }
+export async function bookingCheckIn(id: string, _fd: FormData) { return signedIn(async (d, a) => { await B.checkInBooking(d, a, id); return said("سُجّل وصول الضيف، وأُبلغ الفندق المحيل.", "Arrival recorded. The referring hotel was told."); }); }
+export async function bookingComplete(id: string, _fd: FormData) { return signedIn(async (d, a) => { await B.completeBooking(d, a, id); return said("سُجّلت المغادرة، واكتملت الإقامة.", "Departure recorded. The stay is complete."); }); }
 export async function bookingRef(id: string, fd: FormData) { return signedIn(async (d, a) => { await B.setConfirmationRef(d, a, id, s(fd, "ref")); return said("حُفظ رقم التأكيد.", "Reference saved."); }); }
 export async function bookingCancel(id: string, kind: "guest_request" | "hotel_fault" | "no_show", fd: FormData) { return signedIn(async (d, a) => { await B.hotelCancel(d, a, id, kind, s(fd, "reason")); return said("سُجّل الإلغاء.", "Cancellation recorded."); }); }
 export async function disputeOpen(id: string, fd: FormData) { return signedIn(async (d, a) => { await C.openDispute(d, a, id, obj(fd)); return said("فُتح النزاع، والعمولة معلّقة حتى القرار.", "Dispute opened. The commission is on hold until a decision."); }); }
@@ -201,23 +218,22 @@ export async function demoReset(_fd: FormData) {
 }
 
 // ---------- Guest ----------
+/** Opens the gateway's page. In test mode the outcome chosen on the review page is settled at once, through the same code a real gateway uses. */
+async function checkout(d: Awaited<ReturnType<typeof getDb>>, token: string, booking: string, fd: FormData): Promise<Result> {
+  // Already paid in another tab: show the booking instead of an error.
+  if (["paid", "confirmed", "completed"].includes((await B.guestBooking(d, token, booking)).status)) return { ok: true, redirect: `/b/${token}/confirmation` };
+  const url = await B.startPayment(d, token, booking, await origin());
+  if (getProvider().id !== "sandbox") return { ok: true, redirect: url };
+  const res = await sandboxResult(d, url.split("/").pop()!, s(fd, "card") || "success_mada");
+  return { ok: true, redirect: (await B.settlePayment(d, "sandbox", res)) === "failed" ? `/b/${token}?payment=${res.failure}` : `/b/${token}/confirmation` };
+}
 export async function guestSelect(token: string, offer: string, fd: FormData) {
   return guard(async () => {
     const d = await getDb();
     const id = await B.selectOffer(d, token, { ...obj(fd), offer_id: offer, accept: on(fd, "accept") });
-    const b = await B.guestBooking(d, token, id);
-    return b.status === "awaiting_payment" ? { ok: true, redirect: await B.startPayment(d, token, id, await origin()) } : { ok: true, redirect: `/b/${token}` };
+    return (await B.guestBooking(d, token, id)).status === "awaiting_payment" ? checkout(d, token, id, fd) : { ok: true, redirect: `/b/${token}` };
   });
 }
-export async function guestPay(token: string, booking: string, _fd: FormData) { return guard(async () => ({ ok: true, redirect: await B.startPayment(await getDb(), token, booking, await origin()) })); }
+export async function guestPay(token: string, booking: string, fd: FormData) { return guard(async () => checkout(await getDb(), token, booking, fd)); }
+export async function guestAlternative(token: string, fd: FormData) { return guard(async () => { await K.requestAlternative(await getDb(), token, s(fd, "note")); return said("وصل طلبك إلى الفندق.", "Your request reached the hotel.", { redirect: `/b/${token}` }); }); }
 export async function guestCancelAction(token: string, booking: string, _fd: FormData) { return guard(async () => { await B.guestCancel(await getDb(), token, booking); return said("أُلغي حجزك.", "Your booking was cancelled.", { redirect: `/b/${token}/confirmation` }); }); }
-export async function sandboxPay(ref: string, fd: FormData) {
-  return guard(async () => {
-    const d = await getDb();
-    const res = await sandboxResult(d, ref, s(fd, "card"));
-    const r = await B.settlePayment(d, "sandbox", res);
-    const link = await d.one("select l.id from payments p join bookings b on b.id=p.booking_id join booking_links l on l.referral_id=b.referral_id and l.revoked_at is null where p.checkout_ref=$1", [ref]);
-    const page = link ? `/b/${await K.linkToken(d, link.id)}` : "/";
-    return { ok: true, redirect: r === "failed" ? `${page}?payment=${res.failure}` : `${page}/confirmation` };
-  });
-}

@@ -1,6 +1,7 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import type { Database, Db } from "./db";
-import { audit, byUser, fail, getSettings, hotelActor, isUuid, mustUuid, notFound, type Actor } from "./core";
+import { audit, byUser, fail, getSettings, hotelActor, isUuid, mustUuid, notFound, rateLimit, type Actor } from "./core";
+import { notify } from "./notify";
 import { today } from "@/core/dates";
 
 /** Env secret in production. In demo mode a random one is generated once and kept with the demo data. */
@@ -33,16 +34,31 @@ export async function shareWithGuest(d: Database, a: Actor, referralId: string, 
     const r = (await q.one("select * from referral_requests where id=$1 and hotel_id=$2 for update", [mustUuid(referralId), me.hotelId])) ?? notFound();
     if (!["offers_received", "sent_to_guest"].includes(r.status) || r.check_in < today()) fail("bad_state", "لا يمكن مشاركة العروض في هذه الحالة.", "Offers cannot be shared in this state.");
     offerIds.forEach(mustUuid);
-    const rows = await q.query("update hotel_offers set shared = (id = any($2::uuid[])) where referral_id=$1 and status='active' and expires_at > now() returning id, shared", [referralId, offerIds]);
+    const rows = await q.query("update hotel_offers set shared = (id = any($2::uuid[])), passed_at = case when id = any($2::uuid[]) then null else passed_at end where referral_id=$1 and status='active' and expires_at > now() returning id, shared", [referralId, offerIds]);
     if (!rows.some((x) => x.shared)) fail("no_offers", "اختر عرضًا ساريًا واحدًا على الأقل.", "Choose at least one active offer.");
     let link = await q.one("select * from booking_links where referral_id=$1 and revoked_at is null and expires_at > now()", [referralId]);
     if (!link) {
       await q.query("update booking_links set revoked_at=now() where referral_id=$1 and revoked_at is null", [referralId]);
       link = await q.one("insert into booking_links(referral_id,created_by,expires_at) values ($1,$2,now() + make_interval(hours => $3)) returning *", [referralId, a.userId, s.link_hours]);
     }
-    await q.query("update referral_requests set status='sent_to_guest', sent_to_guest_at=coalesce(sent_to_guest_at,now()), updated_at=now() where id=$1", [referralId]);
+    await q.query("update referral_requests set status='sent_to_guest', sent_to_guest_at=coalesce(sent_to_guest_at,now()), alternative_requested_at=null, alternative_note='', updated_at=now() where id=$1", [referralId]);
     await audit(q, byUser(a), "referral.shared_with_guest", "referral", referralId, { offers: rows.filter((x) => x.shared).length });
     return linkToken(q, link.id);
+  });
+}
+/** The guest does not want the recommended hotel. The offer stays open, and the referring hotel chooses again; the same link keeps working. */
+export async function requestAlternative(d: Database, token: string, note: string) {
+  const link = await linkFromToken(d, token);
+  await rateLimit(d, `alternative:${link.id}`, 6, 3600);
+  await d.tx(async (q) => {
+    const r = await q.one("select * from referral_requests where id=$1 for update", [link.referral_id]);
+    if (link.revoked_at || new Date(link.expires_at) <= new Date()) fail("link_expired", "انتهت صلاحية الرابط. اطلب رابطًا جديدًا من الفندق.", "This link has expired. Ask the hotel for a new one.");
+    if (r.status !== "sent_to_guest") fail("bad_state", "لا يمكن طلب بديل الآن.", "An alternative cannot be requested now.");
+    if (await q.one("select 1 from bookings where referral_id=$1 and status not in ('cancelled','refunded')", [r.id])) fail("has_booking", "بدأت حجزًا بهذا الرابط. ألغِه أولًا لتطلب بديلًا.", "You have started a booking with this link. Cancel it first to ask for an alternative.");
+    await q.query("update hotel_offers set shared=false, passed_at=now() where referral_id=$1 and shared and status='active'", [r.id]);
+    await q.query("update referral_requests set status='offers_received', alternative_requested_at=now(), alternative_note=$2, updated_at=now() where id=$1", [r.id, note.trim().slice(0, 300)]);
+    await notify(q, r.hotel_id, "alternative_requested", { code: r.code }, `/app/referrals/${r.id}`, "referral.view");
+    await audit(q, { type: "guest", name: "guest" }, "referral.alternative_requested", "referral", r.id, { code: r.code });
   });
 }
 export async function currentLink(q: Db, referralId: string) {

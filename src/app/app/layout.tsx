@@ -1,4 +1,3 @@
-import { sep } from "@/core/format";
 import type { ReactNode } from "react";
 import { logoutAction } from "@/app/actions";
 import { Shell, type NavGroup } from "@/components/shell";
@@ -16,16 +15,16 @@ export default async function HotelLayout({ children }: { children: ReactNode })
   const todo = ok ? (await d.one("select count(*) n from bookings where receiving_hotel_id=$1 and status in ('pending_availability','paid')", [a.hotelId])).n : 0;
   const pick = (xs: (NavGroup["items"][number] | false)[]) => xs.filter((x) => !!x) as NavGroup["items"];
   const nav: NavGroup[] = [
-    { title: t("نظرة عامة", "Overview"), items: pick([{ href: "/app", label: t("نظرة عامة", "Overview") }]) },
-    { title: t("ضيوف أُحيلهم", "Guests I refer"), copy: "refer", items: ok ? pick([can(a, "referral.create") && { href: "/app/referrals/new", label: t("إحالة جديدة", "New referral") }, can(a, "referral.view") && { href: "/app/referrals", label: t("طلبات الإحالة", "Referral requests") }]) : [] },
-    { title: t("ضيوف أستقبلهم", "Guests I receive"), copy: "host", items: ok ? pick([can(a, "offer.manage") && { href: "/app/inbox", label: t("الطلبات الواردة", "Incoming requests"), badge: waiting }, can(a, "offer.manage") && { href: "/app/offers", label: t("عروضي", "My offers") }]) : [] },
-    { title: t("الحجوزات والشركاء", "Bookings and partners"), items: ok ? pick([can(a, "booking.view") && { href: "/app/bookings", label: t("الحجوزات", "Bookings"), badge: todo }, can(a, "partner.view") && { href: "/app/partners", label: t("الفنادق الشريكة", "Partner hotels") }]) : [] },
+    { title: t("لوحة التحكم", "Dashboard"), items: pick([{ href: "/app", label: t("لوحة التحكم", "Dashboard") }]) },
+    { title: t("الإحالات الصادرة", "Outgoing"), copy: "refer", items: ok ? pick([can(a, "referral.create") && { href: "/app/referrals/new", label: t("إحالة جديدة", "New referral") }, can(a, "referral.view") && { href: "/app/referrals", label: t("طلبات الإحالة", "Referral requests") }]) : [] },
+    { title: t("الإحالات الواردة", "Incoming"), copy: "host", items: ok ? pick([can(a, "offer.manage") && { href: "/app/inbox", label: t("طلبات الفنادق", "Hotel requests"), badge: waiting }, can(a, "offer.manage") && { href: "/app/offers", label: t("عروضي", "My offers") }]) : [] },
+    { title: t("الحجوزات", "Bookings"), copy: "refer", items: ok ? pick([can(a, "booking.view") && { href: "/app/bookings", label: t("الحجوزات", "Bookings"), badge: todo }]) : [] },
     { title: t("المالية", "Finance"), items: ok ? pick([can(a, "finance.view") && { href: "/app/commissions", label: t("العمولات", "Commissions") }, can(a, "finance.view") && { href: "/app/reports", label: t("التقارير المالية", "Financial reports") }]) : [] },
-    { title: t("الفندق", "Hotel"), items: pick([{ href: "/app/profile", label: t("ملف الفندق", "Hotel profile") }, can(a, "staff.manage") && { href: "/app/staff", label: t("الموظفون والصلاحيات", "Staff and permissions") }, { href: "/app/settings", label: t("الإعدادات", "Settings") }]) },
+    { title: t("إعدادات الفندق", "Hotel settings"), items: pick([{ href: "/app/profile", label: t("ملف الفندق", "Hotel profile") }, ok && can(a, "partner.view") && { href: "/app/partners", label: t("الفنادق الشريكة", "Partner hotels") }, can(a, "staff.manage") && { href: "/app/staff", label: t("الموظفون والصلاحيات", "Staff and permissions") }, { href: "/app/settings", label: t("الإعدادات", "Settings") }]) },
   ];
   const role = ROLES.find((r) => r[0] === a.role)!;
   return (
-    <Shell nav={nav} name={a.hotelName![lang]} sub={`${a.name}${sep(lang)}${lang === "ar" ? role[2] : role[3]}`} unread={unread} bell="/app/notifications" logout={logoutAction} demo={DEMO()} cta={ok && can(a, "referral.create") ? { href: "/app/referrals/new", label: t("إحالة جديدة", "New referral"), short: t("إحالة", "Refer") } : undefined}>
+    <Shell nav={nav} name={a.hotelName![lang]} sub={`${a.name}${t("، ", ", ")}${lang === "ar" ? role[2] : role[3]}`} unread={unread} bell="/app/notifications" logout={logoutAction} demo={DEMO()} cta={ok && can(a, "referral.create") ? { href: "/app/referrals/new", label: t("إحالة جديدة", "New referral"), short: t("إحالة", "Refer") } : undefined}>
       {a.mustChange ? <Card className="mx-auto mt-10 max-w-md p-6"><h1 className="mb-1 text-2xl">{t("اختر كلمة مرور جديدة", "Choose a new password")}</h1><p className="mb-5 text-sm text-muted">{t("دخلت بكلمة مرور مؤقتة. غيّرها لتتابع.", "You signed in with a temporary password. Change it to continue.")}</p><PasswordForm /></Card> : children}
     </Shell>
   );

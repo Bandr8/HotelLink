@@ -5,7 +5,7 @@ export default async function Page() {
   const items: [string, string][] = [
     [t("ما نجمعه", "What we collect"), t("اسم الضيف ورقمه وبريده إن قدّمه، وتفاصيل الإقامة. لا نطلب رقم الهوية ولا نحفظ بيانات البطاقة.", "The guest's name, phone, email if given, and stay details. We do not ask for ID numbers or store card details.")],
     [t("مع من نشاركه", "Who sees it"), t("تصل متطلبات الإقامة إلى الفنادق الشريكة المؤهلة دون الاسم والرقم. ولا يصلان إلا إلى الفندق الذي حجزه الضيف ودفع له.", "Stay requirements go to eligible partner hotels without the name or number. Those reach only the hotel the guest has booked and paid for.")],
-    [t("الموافقة", "Consent"), t("يؤكد الفندق المُحيل موافقة الضيف قبل إرسال أي طلب.", "The referring hotel confirms the guest's consent before sending any request.")],
+    [t("الموافقة", "Consent"), t("يؤكد الفندق المحيل موافقة الضيف قبل إرسال أي طلب.", "The referring hotel confirms the guest's consent before sending any request.")],
     [t("ما لم يُحسم بعد", "Still to be settled"), t("مدة الاحتفاظ بالبيانات، ومسؤول حماية البيانات، ومكان الاستضافة، وآلية طلبات الوصول والحذف.", "Retention periods, the data protection contact, hosting location, and how access and deletion requests are handled.")],
   ];
   return (

@@ -1,73 +1,134 @@
 import Link from "next/link";
 import QR from "qrcode";
-import { linkRevoke, referralAdd, referralCancel, referralShare } from "@/app/actions";
-import { ActionForm, AutoRefresh, Confirm, Submit } from "@/components/client";
+import { demoAs, demoReplies, linkRevoke, referralAdd, referralCancel, referralShare } from "@/app/actions";
+import { ActButton, ActionForm, AutoRefresh, Confirm, Submit } from "@/components/client";
 import { MatchRow } from "@/components/referral-form";
 import { SharePanel } from "@/components/share-panel";
-import { Check } from "@/components/icons";
-import { Seal } from "@/components/marks";
-import { Badge, Card, CardHead, Empty, Facts, KeyTag, Note, PageHead, Stars, Status, Track, cn } from "@/components/ui";
-import { count, dateTime, day, money, num, until, sep } from "@/core/format";
-import { AMENITIES, BREAKFAST, ROOM_KINDS, STATUS } from "@/core/labels";
-import { policyText } from "@/core/policy";
+import { Stages, StayStrip, listOf, stagesOf } from "@/components/stages";
+import { Card, CardHead, Facts, LinkButton, Note, PageHead, Status, cn } from "@/components/ui";
+import { count, dateTime, day, forNights, hour, km, money, num, sep, until } from "@/core/format";
+import { AMENITIES, ROOM_KINDS } from "@/core/labels";
+import { freeUntil, freeUntilText, includesText, lateText } from "@/core/policy";
 import { can } from "@/server/core";
 import { currentLink } from "@/server/links";
 import { getReferral, matchFor, referralOffers, referralRecipients } from "@/server/referrals";
-import { hotelPage, or404, origin } from "@/server/web";
+import { DEMO, hotelPage, or404, origin, str, type SP } from "@/server/web";
 import { today } from "@/core/dates";
 
-const TRACK = ["submitted", "searching", "offers_received", "sent_to_guest", "booked"];
-export default async function Detail({ params }: { params: Promise<{ id: string }> }) {
+const OPEN = ["submitted", "searching", "offers_received", "sent_to_guest"];
+/** One referral, shown at the step it has reached: waiting, comparing, reviewing the recommendation, then following the guest. */
+export default async function Detail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: SP }) {
   const { a, d, t, lang, n } = await hotelPage("referral.view");
-  const { id } = await params;
+  const { id } = await params, pick = str((await searchParams).pick);
   const r = await or404(getReferral(d, a.hotelId, id));
-  const edit = can(a, "referral.create"), open = TRACK.slice(0, 4).includes(r.status);
-  const [recipients, offers, link, booking] = await Promise.all([referralRecipients(d, id), referralOffers(d, id), currentLink(d, id), d.one("select id, code, status from bookings where referral_id=$1 order by (status not in ('cancelled','refunded')) desc, created_at desc limit 1", [id])]);
+  const edit = can(a, "referral.create"), open = OPEN.includes(r.status);
+  const [recipients, offers, link, booking] = await Promise.all([referralRecipients(d, id), referralOffers(d, id), currentLink(d, id),
+    d.one("select b.*, exists(select 1 from payments p where p.booking_id=b.id and p.mode='test') test from bookings b where referral_id=$1 order by (status not in ('cancelled','refunded')) desc, created_at desc limit 1", [id])]);
   const more = edit && open && r.check_in >= today() ? (await matchFor(d, a.hotelId, { ...r, needs: r.needs })).matches.filter((m) => m.eligible && !recipients.some((x) => x.hotel_id === m.id && x.status !== "closed")) : [];
-  const live = offers.filter((o) => o.status === "active"), best = live[0]?.id;
-  const url = link ? `${await origin()}/b/${link.token}` : "", linkOk = link && new Date(link.expires_at) > new Date();
-  const at = TRACK.indexOf(r.status), sharable = edit && ["offers_received", "sent_to_guest"].includes(r.status) && live.length > 0;
+  const live = offers.filter((o) => o.status === "active" && new Date(o.expires_at) > new Date()), trip = booking && !["cancelled", "refunded"].includes(booking.status) ? booking : null;
+  const sent = r.status === "sent_to_guest" || r.status === "booked" ? (offers.find((o) => o.status === "accepted") ?? offers.find((o) => o.shared && o.status === "active")) : null;
+  const canPick = edit && ["offers_received", "sent_to_guest"].includes(r.status) && !trip, chosen = canPick ? live.find((o) => o.id === pick) : null;
+  const follow = !!sent && !chosen && !str((await searchParams).compare);
+  const waiting = recipients.filter((x) => ["sent", "viewed"].includes(x.status)), declined = recipients.filter((x) => x.status === "declined"), silent = recipients.filter((x) => x.status === "closed" && !offers.some((o) => o.hotel_id === x.hotel_id));
+  const url = link ? `${await origin()}/b/${link.token}` : "", linkOk = !!link && new Date(link.expires_at) > new Date();
+  const guest = r.guest_name || t("ضيف", "Guest"), first = r.guest_name.split(" ")[0];
+  const stay = listOf([count(r.rooms, "room", lang), count(r.nights, "night", lang), count(r.guests_count, "guest", lang)], lang);
+  const whole = r.budget * r.nights * (r.budget_basis === "per_room" ? r.rooms : 1);
+  const passed = offers.find((o) => o.passed_at);
+  const comma = t("، ", ", ");
+
+  const [title, hint] = chosen ? [t("مراجعة الترشيح", "Review the recommendation"), t("راجع تفاصيل الإقامة والسعر مع الضيف قبل تجهيز رابط الدفع.", "Go through the stay and the price with the guest before you prepare the payment link.")]
+    : follow ? [t("متابعة الحجز", "Follow the booking"), trip ? t("فتح الضيف الرابط وبدأ الحجز.", "The guest opened the link and started the booking.") : t("رابط الدفع جاهز. الحجز بانتظار الضيف.", "The payment link is ready. The booking is with the guest.")]
+    : offers.length ? [live.length === 1 && offers.length === 1 ? t("مراجعة عرض الفندق", "Review the hotel's offer") : t("مقارنة العروض", "Compare the offers"), trip ? t("بدأ الضيف الحجز بالعرض الذي رشّحته له.", "The guest is booking the offer you recommended.") : live.length ? t("اختر عرضًا واحدًا يناسب طلب الضيف، وراجعه معه قبل إرسال الرابط.", "Choose one offer that fits the guest, and review it with them before sending the link.") : t("لا توجد عروض سارية على هذا الطلب.", "There are no active offers on this request.")]
+    : !open ? [t("طلب مغلق", "Closed request"), t("أُغلق الطلب قبل ترشيح فندق.", "The request closed before a hotel was recommended.")]
+    : waiting.length ? [t("بانتظار عروض الفنادق", "Waiting for hotels' offers"), t(`أرسلت طلب الإقامة إلى ${lang === "ar" && recipients.length === 2 ? "فندقين" : count(recipients.length, "hotel", lang)}. ستظهر العروض هنا فور وصولها.`, `The request went to ${count(recipients.length, "hotel", lang)}. Offers appear here as they arrive.`)]
+    : declined.length ? [declined.length === 1 ? t("اعتذر الفندق عن الطلب", "The hotel declined") : t("اعتذرت الفنادق عن الطلب", "The hotels declined"), t("لم يتوفر عرض لهذه الإقامة. يمكنك إرسال الطلب إلى فنادق أخرى.", "There is no offer for this stay. You can send the request to other hotels.")]
+    : [t("لم يُرسل الطلب بعد", "Not sent yet"), t("لا يوجد فندق مطابق وصله الطلب. اختر فنادق أخرى.", "No matching hotel has received it. Choose other hotels.")];
+
+  const addMore = !!more.length && (
+    <Card id="more"><CardHead title={t("فنادق أخرى مطابقة", "Other matching hotels")} hint={t("شركاء مؤهلون لم يصلهم الطلب", "Eligible partners who have not received it")} />
+      <ActionForm action={referralAdd.bind(null, id)}><div className="divide-y divide-line">{more.map((m) => <MatchRow key={m.id} m={m} manual name="recipients" />)}</div><div className="border-t border-line px-5 py-4"><Submit variant="secondary" className="w-full">{t("إرسال الطلب إلى المختارة", "Send to the chosen hotels")}</Submit></div></ActionForm></Card>
+  );
+  const demoHotel = DEMO() && waiting[0];
+  const received = (
+    <Card className="flex flex-col"><CardHead title={t("الفنادق التي استلمت الطلب", "Hotels that received the request")}>{open && r.offers_deadline && <span className="text-sm text-muted">{new Date(r.offers_deadline) > new Date() ? t(`تنتهي المهلة بعد ${until(r.offers_deadline, lang)} (الساعة ${hour(r.offers_deadline, lang)})`, `Closes in ${until(r.offers_deadline, lang)}, at ${hour(r.offers_deadline, lang)}`) : t("انتهت المهلة", "The deadline has passed")}</span>}</CardHead>
+      {recipients.length ? <ul className="divide-y divide-line">{recipients.map((x) => <li key={x.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 sm:px-6"><div><p className="text-[1.08rem] font-bold">{n(x)}</p><p className="text-sm text-muted">{listOf([count(x.stars, "star", lang), `${n(x, "hood")}${comma}${n(x, "city")}`, t(`يبعد ${km(x.distance_km, lang)}`, `${km(x.distance_km, lang)} away`)], lang)}</p>{x.decline_reason && <p className="text-sm">{t("السبب:", "Reason:")} {x.decline_reason}</p>}</div><Status of="recipient" value={x.status} lang={lang} /></li>)}</ul>
+        : <p className="px-5 py-7 text-muted sm:px-6">{t("لم يصل الطلب إلى أي فندق بعد.", "The request has not reached any hotel yet.")}</p>}
+      <div className="mt-auto flex flex-wrap items-center justify-between gap-3 border-t border-line px-5 py-4 sm:px-6"><LinkButton size="sm" variant="secondary" href="/app/referrals/new">{t("إحالة جديدة", "New referral")}</LinkButton><span className="text-sm text-muted">{t("لا تُشارَك بيانات الضيف مع الفنادق قبل تأكيد الحجز.", "Guest details are not shared with hotels before the booking is confirmed.")}</span></div>
+    </Card>
+  );
+  const cell = "lg:py-5";
+  const table = (
+    <Card>
+      <div className="grid border-b-[1.5px] border-line-strong bg-brand-tint px-5 py-3.5 text-sm font-bold text-brand max-lg:hidden sm:px-6 lg:grid-cols-[1.35fr_1.15fr_1fr_1.15fr_11rem] lg:gap-5"><span>{t("الفندق والمسافة", "Hotel and distance")}</span><span>{t("يشمل السعر", "Price includes")}</span><span>{t("الإلغاء المجاني", "Free cancellation")}</span><span>{t("الإجمالي", "Total")} {forNights(r.nights, lang)}</span><span /></div>
+      <ul className="divide-y divide-line">
+        {offers.map((o) => { const f = freeUntil(o as any, r.check_in, lang), on = live.includes(o); return (
+          <li key={o.id} className={cn("grid items-center gap-x-5 gap-y-3 px-5 py-4 sm:grid-cols-2 sm:px-6 lg:grid-cols-[1.35fr_1.15fr_1fr_1.15fr_11rem]", !on && o.status !== "accepted" && "text-muted")}>
+            <div className={cell}><p className="text-[1.12rem] font-bold">{n(o)}</p><p className="text-sm text-muted">{listOf([n(o, "hood"), km(o.distance_km, lang), count(o.stars, "star", lang)], lang)}</p>{o.passed_at && <p className="text-sm font-bold text-wait">{t("طلب الضيف بديلًا عنه", "The guest asked for another hotel")}</p>}</div>
+            <div className={cell}><p className="font-bold">{includesText(o as any, lang)}</p><p className="text-sm text-muted">{count(o.rooms, "room", lang)}{sep(lang)}{n(o, "room")}</p>{!o.confirmed_at && <p className="text-sm font-bold text-wait">{t("التوفّر غير مؤكد بعد", "Rooms not confirmed yet")}</p>}</div>
+            <div className={cell}>{f ? <><p className="font-bold">{f.past ? t("انتهت مهلته", "Ended") : t(`حتى ${f.day}`, `Until ${f.day}`)}</p>{!f.past && <p className="text-sm text-muted">{t(`الساعة ${f.hour}`, `at ${f.hour}`)}</p>}</> : <p className="font-bold">{t("غير قابل للاسترداد", "Non-refundable")}</p>}</div>
+            <div className={cell}><p className="text-xl font-bold text-brand">{money(o.total, lang)}</p><p className="text-sm text-muted">{money(o.price_per_night, lang)} {t("للغرفة في الليلة", "per room per night")}</p><p className="text-sm text-muted">{t("عمولتك", "You earn")} {money(o.commission_amount, lang)}</p></div>
+            <div className="lg:text-end">{on && canPick ? <LinkButton href={`/app/referrals/${id}?pick=${o.id}`} className="w-full px-3">{o.shared && r.status === "sent_to_guest" ? t("مُرشّح الآن", "Recommended now") : t("ترشيح الفندق", "Recommend hotel")}</LinkButton> : <Status of="offer" value={on || o.status !== "active" ? o.status : "expired"} lang={lang} />}</div>
+          </li>); })}
+        {[...declined, ...waiting, ...silent].map((x) => <li key={x.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 text-muted sm:px-6"><div><p className="text-[1.06rem] font-bold">{n(x)}</p><p className="text-sm">{x.status === "declined" ? x.decline_reason || t("لم يقدّم عرضًا لهذه الإقامة.", "Made no offer for this stay.") : listOf([n(x, "hood"), km(x.distance_km, lang), count(x.stars, "star", lang)], lang)}</p></div><Status of="recipient" value={x.status} lang={lang} /></li>)}
+      </ul>
+      {demoHotel && canPick && <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line bg-office-soft px-5 py-3 sm:px-6"><span className="text-sm">{t("نسخة تجريبية: يمكن للفنادق المتبقية أن ترد الآن.", "Demo: the remaining hotels can answer now.")}</span><ActButton size="sm" variant="secondary" action={demoReplies.bind(null, id)}>{t("عرض ردود تجريبية", "Show sample replies")}</ActButton></div>}
+    </Card>
+  );
   return (
     <>
-      {open && <AutoRefresh />}
-      <PageHead title={<span className="flex flex-wrap items-center gap-3">{r.guest_name}<KeyTag code={r.code} /><Status of="referral" value={r.status} lang={lang} /></span>} hint={`${day(r.check_in, lang)} – ${day(r.check_out, lang)}${sep(lang)}${count(r.rooms, "room", lang)}${sep(lang)}${count(r.nights, "night", lang)}${sep(lang)}${n(r, "city")}`}>
-        {edit && open && !(booking && !["cancelled", "refunded"].includes(booking.status)) && <Confirm action={referralCancel.bind(null, id)} label={t("إلغاء الإحالة", "Cancel referral")} variant="outlineDanger" danger title={t("إلغاء هذه الإحالة؟", "Cancel this referral?")} description={t("ستُغلق عند جميع الفنادق ويتوقف رابط الضيف.", "It closes for every hotel and the guest link stops working.")} confirm={t("نعم، ألغِها", "Yes, cancel it")}><textarea name="reason" rows={2} maxLength={300} className="field" placeholder={t("السبب (اختياري)", "Reason (optional)")} /></Confirm>}
-      </PageHead>
-      {at >= 0 && <Track at={at} steps={TRACK.map((s) => STATUS.referral[s][lang])} />}
-      {booking && <Note tone={["cancelled", "refunded"].includes(booking.status) ? "bad" : "good"} className="mb-5 flex flex-wrap items-center gap-3">{t("الحجز المرتبط:", "Linked booking:")} <Link href={`/app/bookings/${booking.id}`} className="font-medium underline underline-offset-4"><bdi dir="ltr">{booking.code}</bdi></Link><Status of="booking" value={booking.status} lang={lang} /></Note>}
-      <div className="grid items-start gap-5 xl:grid-cols-[1fr_22rem]">
-        <div className="min-w-0 space-y-5">
+      {open && !chosen && <AutoRefresh />}
+      <PageHead crumb={[["/app/referrals", t("الإحالات الصادرة", "Outgoing referrals")], t(`طلب ${r.code}`, `Request ${r.code}`)]} title={title} hint={hint} />
+      <StayStrip items={[[listOf([t("الضيف", "Guest"), t(`طلب ${r.code}`, `request ${r.code}`)], lang), guest], [t("الوصول والمغادرة", "Arrival and departure"), t(`${day(r.check_in, lang)} إلى ${day(r.check_out, lang)}`, `${day(r.check_in, lang)} to ${day(r.check_out, lang)}`)], [t("الإقامة", "The stay"), stay], [t("الميزانية الإجمالية", "Total budget"), <span key="b" className="text-brand">{money(whole, lang)}</span>]]} />
+      {r.alternative_requested_at && !chosen && <Note tone="gold" className="mb-6"><b>{passed ? t(`طلب الضيف بديلًا عن ${n(passed)}.`, `The guest asked for an alternative to ${n(passed)}.`) : t("طلب الضيف فندقًا بديلًا.", "The guest asked for another hotel.")}</b> {r.alternative_note && `«${r.alternative_note}» `}{t("رشّح له عرضًا آخر، وسيظهر في الرابط نفسه.", "Recommend another offer and it will appear at the same link.")}</Note>}
+      {booking && !trip && <Note tone="bad" className="mb-6">{t("انتهى الحجز السابق", "The earlier booking ended")} <Link href={`/app/bookings/${booking.id}`} className="font-bold underline underline-offset-4"><bdi dir="ltr">{booking.code}</bdi></Link>{sep(lang)}{t("يمكنك ترشيح عرض آخر ما دام الطلب مفتوحًا.", "You can recommend another offer while the request is open.")}</Note>}
+      {chosen ? (
+        <div className="grid items-start gap-5.5 lg:grid-cols-[1fr_22rem] xl:grid-cols-[1fr_27.1rem]">
           <Card>
-            <CardHead title={t("العروض", "Offers")} hint={open && r.offers_deadline ? t(`مهلة الفنادق للرد: ${until(r.offers_deadline, lang)}`, `Time left for hotels to respond: ${until(r.offers_deadline, lang)}`) : undefined} />
-            {offers.length ? (
-              <ActionForm action={referralShare.bind(null, id)}>
-                <ul className="divide-y-[1.5px] divide-line-strong">{offers.map((o) => (
-                  <li key={o.id} className={cn("flex gap-4 px-5 py-4", !["active", "accepted"].includes(o.status) && "opacity-60")}>
-                    {sharable && <span className="w-5 self-center">{o.status === "active" && <input type="checkbox" name="offers" value={o.id} defaultChecked={o.shared || r.status !== "sent_to_guest"} aria-label={`${t("إظهار للضيف:", "Show to the guest:")} ${n(o)}`} />}</span>}
-                    <Seal seed={o.hotel_id} name={n(o)} className="size-14 max-sm:hidden" /><div className="grid flex-1 gap-x-6 gap-y-3 sm:grid-cols-[1.5fr_1fr_auto]">
-                      <div><p className="flex flex-wrap items-center gap-x-3 font-display text-lg font-bold">{n(o)}<Stars n={o.stars} lang={lang} /></p><p className="text-sm text-muted">{n(o, "room")}{sep(lang)}{BREAKFAST[o.breakfast][lang]}{sep(lang)}{t(`${num(o.distance_km, lang, 1)} كم`, `${num(o.distance_km, lang, 1)} km`)}</p>
-                        <p className={cn("mt-1 flex items-center gap-1.5 text-sm", o.confirmed_at ? "text-good" : "text-wait")}>{o.confirmed_at && <Check className="size-4.5" />}{o.confirmed_at ? t("توفر مؤكد", "Confirmed rooms") : t("توفر غير مؤكد", "Not confirmed")}</p><p className="text-sm text-muted">{policyText(o as any, lang)}</p></div>
-                      <div className="text-sm"><p className="font-display text-2xl leading-tight font-bold">{money(o.total, lang)}</p><p className="text-muted">{money(o.price_per_night, lang)} {t("لليلة الغرفة", "per room-night")}</p><p className="mt-1 inline-block bg-refer px-2 font-semibold text-brand-deep">{t("عمولتك", "You earn")} {money(o.commission_amount, lang)}</p></div>
-                      <div className="flex flex-wrap items-center gap-2 sm:w-32 sm:flex-col sm:items-end"><Status of="offer" value={o.status} lang={lang} />{o.id === best && live.length > 1 && <Badge tone="good">{t("الأقل سعرًا", "Lowest price")}</Badge>}{o.status === "active" && <span className="text-xs whitespace-nowrap text-muted">{t("باقي", "Left:")} {until(o.expires_at, lang)}</span>}</div>
-                    </div>
-                  </li>))}</ul>
-                {sharable && <div className="flex flex-wrap items-center justify-between gap-3 border-t-[1.5px] border-line-strong bg-refer-soft px-5 py-4"><p className="text-sm text-muted">{t("حدد العروض التي يراها الضيف. لا تظهر له عمولتك.", "Tick the offers the guest will see. Your commission is not shown.")}</p><Submit>{linkOk ? t("تحديث ما يراه الضيف", "Update what the guest sees") : t("إنشاء رابط الضيف", "Create the guest link")}</Submit></div>}
-              </ActionForm>
-            ) : <Empty title={open ? t("لم تصل عروض بعد", "No offers yet") : t("لم تصل عروض", "No offers arrived")}>{open && t("ستظهر العروض هنا تلقائيًا وسيصلك إشعار.", "Offers appear here automatically and you will be notified.")}</Empty>}
+            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-line bg-brand-tint px-5 py-5 sm:px-6"><div><h2 className="font-sans text-[1.35rem] leading-snug font-bold">{n(chosen)}</h2><p className="text-sm text-muted">{listOf([count(chosen.stars, "star", lang), `${n(chosen, "hood")}${comma}${n(chosen, "city")}`, t(`يبعد ${km(chosen.distance_km, lang)}`, `${km(chosen.distance_km, lang)} away`)], lang)}</p></div><LinkButton variant="secondary" size="sm" href={`/app/referrals/${id}?compare=1`}>{t("تغيير الترشيح", "Change")}</LinkButton></div>
+            <dl className="divide-y divide-line [&>div]:flex [&>div]:flex-wrap [&>div]:items-baseline [&>div]:justify-between [&>div]:gap-x-6 [&>div]:px-5 [&>div]:py-4 sm:[&>div]:px-6">
+              <div><dt className="text-muted">{t("نوع الغرف", "Rooms")}</dt><dd className="font-bold">{listOf([count(chosen.rooms, "room", lang), n(chosen, "room"), t(`تتسع الغرفة لـ ${chosen.capacity}`, `sleeps ${chosen.capacity} each`)], lang)}</dd></div>
+              <div><dt className="text-muted">{t("يشمل السعر", "Price includes")}</dt><dd className="font-bold">{includesText(chosen as any, lang)}</dd></div>
+              <div><dt className="text-muted">{t("سياسة الإلغاء", "Cancellation")}</dt><dd className="font-bold">{freeUntilText(chosen as any, r.check_in, lang)}{chosen.cancel_policy !== "non_refundable" && <span className="font-normal text-muted">{comma}{lateText(chosen as any, lang, !!freeUntil(chosen as any, r.check_in, lang)?.past)}</span>}</dd></div>
+              <div><dt className="text-muted">{t("توفّر الغرف", "Availability")}</dt><dd className={cn("font-bold", chosen.confirmed_at ? "text-good" : "text-wait")}>{chosen.confirmed_at ? t(`مؤكد، والعرض سارٍ لمدة ${until(chosen.expires_at, lang)}`, `Confirmed, offer valid for ${until(chosen.expires_at, lang)}`) : t("يؤكده الفندق بعد طلب الضيف", "The hotel confirms after the guest asks")}</dd></div>
+              {chosen.notes && <div><dt className="text-muted">{t("ملاحظة الفندق", "Hotel's note")}</dt><dd className="font-bold">{chosen.notes}</dd></div>}
+              <div className="border-t-[1.5px]! border-line-strong!"><dt className="font-bold text-brand">{t("إجمالي المبلغ المستحق على الضيف", "The guest pays")}<span className="block text-sm font-normal text-muted">{count(r.rooms, "room", lang)} × {count(r.nights, "night", lang)} × {money(chosen.price_per_night, lang)}</span></dt><dd className="text-end text-[1.7rem] leading-tight font-bold text-brand">{money(chosen.total, lang)}<span className="block text-sm font-normal text-muted">{t("شامل الضرائب والرسوم", "Taxes and fees included")}</span></dd></div>
+              <div><dt className="text-muted">{t("عمولة فندقك، ولا تظهر للضيف", "Your commission, not shown to the guest")}</dt><dd className="font-bold">{money(chosen.commission_amount, lang)}</dd></div>
+            </dl>
           </Card>
-          {link && edit && open && <Card><CardHead title={t("رابط الضيف", "Guest link")} hint={linkOk ? t(`صالح لمدة ${until(link.expires_at, lang)}، فُتح ${num(link.open_count, lang)} مرة`, `Valid for ${until(link.expires_at, lang)}, opened ${num(link.open_count, lang)} times`) : t("انتهت صلاحية الرابط. أنشئ رابطًا جديدًا من جدول العروض.", "The link has expired. Create a new one from the offers table.")}><Confirm action={linkRevoke.bind(null, id)} label={t("إيقاف الرابط", "Revoke link")} variant="ghost" danger title={t("إيقاف رابط الضيف؟", "Revoke the guest link?")} description={t("لن يفتح عند الضيف، ويمكنك إنشاء رابط آخر.", "It stops opening for the guest. You can create another.")} confirm={t("إيقاف", "Revoke")} /></CardHead>
-            {linkOk && <div className="p-5"><SharePanel url={url} qr={await QR.toDataURL(url, { margin: 1, width: 256, color: { dark: "#2a1839" } })} phone={r.guest_phone} guest={r.guest_name.split(" ")[0]} /></div>}</Card>}
-          <Card><CardHead title={t("الفنادق التي وصلها الطلب", "Hotels that received the request")} />
-            {recipients.length ? <div className="overflow-x-auto"><table className="tbl"><thead><tr><th>{t("الفندق", "Hotel")}</th><th>{t("المسافة", "Distance")}</th><th>{t("التوافق", "Match")}</th><th>{t("الرد", "Response")}</th></tr></thead><tbody>{recipients.map((x) => <tr key={x.id}><td className="font-medium">{n(x)}</td><td>{t(`${num(x.distance_km, lang, 1)} كم`, `${num(x.distance_km, lang, 1)} km`)}</td><td className="num">{x.score}</td><td><Status of="recipient" value={x.status} lang={lang} />{x.decline_reason && <span className="ms-2 text-muted">{x.decline_reason}</span>}</td></tr>)}</tbody></table></div>
-              : <p className="px-5 py-6 text-sm text-muted">{t("لم يُرسل الطلب إلى أي فندق بعد.", "The request has not been sent to any hotel yet.")}</p>}
-            {!!more.length && <ActionForm action={referralAdd.bind(null, id)} className="border-t border-line"><p className="px-5 pt-4 text-sm font-medium">{t("شركاء مؤهلون لم يصلهم الطلب", "Eligible partners not yet contacted")}</p>{more.map((m) => <MatchRow key={m.id} m={m} manual name="recipients" />)}<div className="px-5 pb-4"><Submit size="sm" variant="secondary">{t("إرسال إلى المختارين", "Send to selected")}</Submit></div></ActionForm>}
-          </Card>
+          <Card><CardHead title={t("رابط الدفع عبر واتساب", "Payment link on WhatsApp")} /><div className="px-5 py-5 sm:px-6">
+            <dl className="space-y-2.5 border-b border-line pb-5"><div className="flex justify-between gap-4"><dt className="text-muted">{t("المستلم", "Recipient")}</dt><dd className="font-bold">{guest}</dd></div><div className="flex justify-between gap-4"><dt className="text-muted">{t("رقم الجوال", "Mobile")}</dt><dd className="font-bold"><bdi dir="ltr">{r.guest_phone}</bdi></dd></div></dl>
+            <p className="my-5">{t("يظهر للضيف عرض هذا الفندق فقط، ويتأكد الحجز بعد إتمام الدفع. ويمكنه أن يطلب بديلًا من الرابط نفسه.", "The guest sees this hotel's offer only, and the booking is confirmed once they pay. They can ask for an alternative from the same link.")}</p>
+            <ActButton action={referralShare.bind(null, id, chosen.id)} size="lg" className="w-full">{t("وافق الضيف، جهّز الرابط", "The guest agrees, prepare the link")}</ActButton>
+            <p className="mt-4 text-center text-sm text-muted">{t("تُرسل الرابط بنفسك من واتساب في الخطوة التالية.", "You send it yourself from WhatsApp in the next step.")}</p>
+          </div></Card>
         </div>
-        <Card><CardHead title={t("تفاصيل الطلب", "Request details")} /><div><Facts className="sm:grid-cols-2 xl:grid-cols-1" items={[
-          [t("جوال الضيف", "Guest mobile"), <a key="p" dir="ltr" className="underline underline-offset-4" href={`tel:${r.guest_phone}`}>{r.guest_phone}</a>], [t("عدد الضيوف", "Guests"), count(r.guests_count, "guest", lang)], [t("نوع الغرفة", "Room type"), r.room_kind === "any" ? t("أي نوع مناسب", "Any suitable type") : ROOM_KINDS[r.room_kind][lang]],
-          [t("الميزانية لليلة", "Budget per night"), `${money(r.budget, lang)} ${r.budget_basis === "total" ? t("لكل الغرف", "for all rooms") : t("للغرفة", "per room")}`], [t("المكان", "Area"), t(`ضمن ${r.radius_km} كم من ${r.hood_ar ?? "وسط المدينة"}`, `Within ${r.radius_km} km of ${r.hood_en ?? "the city centre"}`)], [t("أقل تصنيف", "Minimum category"), <Stars key="s" n={r.min_stars} lang={lang} />],
-          r.needs.length > 0 && [t("متطلبات", "Requirements"), r.needs.map((k: string) => AMENITIES[k][lang]).join(sep(lang))], r.notes && [t("ملاحظة", "Note"), r.notes], [t("أنشأها", "Created by"), r.created_by_name ?? "–"], [t("وقت الإنشاء", "Created"), dateTime(r.created_at, lang)], r.cancel_reason && [t("سبب الإلغاء", "Cancellation reason"), r.cancel_reason]]} /></div></Card>
-      </div>
+      ) : follow ? (
+        <div className="grid items-start gap-5.5 lg:grid-cols-[22rem_1fr] xl:grid-cols-[27.1rem_1fr]">
+          <Stages code={r.code} lang={lang} steps={stagesOf({ hotel: n(sent), opened: link?.first_opened_at, b: trip, check_in: r.check_in, check_out: r.check_out }, lang)} />
+          <div className="min-w-0 space-y-5.5">
+            <Card><CardHead title={n(sent)} hint={listOf([count(sent!.stars, "star", lang), `${n(sent, "hood")}${comma}${n(sent, "city")}`], lang)}><Status of={trip ? "booking" : "referral"} value={trip ? (trip.checked_in_at && trip.status === "confirmed" ? "checked_in" : trip.status) : r.status} lang={lang} /></CardHead>
+              <Facts items={[[t("الغرف", "Rooms"), listOf([count(sent!.rooms, "room", lang), n(sent, "room")], lang)], [t("يشمل السعر", "Price includes"), includesText(sent as any, lang)], [t("سياسة الإلغاء", "Cancellation"), freeUntilText(sent as any, r.check_in, lang)], [t("إجمالي الحجز", "Booking total"), money(sent!.total, lang)], [t("عمولة فندقك", "Your commission"), money(sent!.commission_amount, lang)], [t("العرض سارٍ حتى", "Offer valid until"), dateTime(sent!.expires_at, lang)]]} /></Card>
+            {trip ? <Card className="flex flex-wrap items-center justify-between gap-4 px-5 py-6 sm:px-6"><div><h2 className="font-sans text-[1.18rem] font-bold">{t("بدأ الضيف الحجز", "The guest started a booking")}</h2><p>{t("تابع الدفع والوصول والمغادرة من صفحة الحجز.", "Follow payment, arrival and departure on the booking page.")}</p></div><LinkButton size="lg" href={`/app/bookings/${trip.id}`}>{t("متابعة الحجز", "Follow the booking")}</LinkButton></Card>
+              : edit && <Card><CardHead title={t("رابط العرض والدفع", "Offer and payment link")} hint={linkOk ? t(`صالح لمدة ${until(link!.expires_at, lang)}${link!.open_count ? ` ▪ فُتح ${num(link!.open_count, lang)} مرة` : ""}`, `Valid for ${until(link!.expires_at, lang)}${link!.open_count ? ` ▪ opened ${num(link!.open_count, lang)} times` : ""}`) : t("توقف الرابط أو انتهت صلاحيته.", "The link was stopped or has expired.")}><LinkButton variant="secondary" size="sm" href={`/app/referrals/${id}?compare=1`}>{t("تغيير الترشيح", "Change")}</LinkButton></CardHead>
+                {linkOk ? <><SharePanel url={url} qr={await QR.toDataURL(url, { margin: 1, width: 320, color: { dark: "#101931" } })} phone={r.guest_phone} guest={first} from={a.hotelName![lang]} hotel={n(sent)} />
+                  <div className="border-t border-line px-5 py-3 sm:px-6"><Confirm action={linkRevoke.bind(null, id)} label={t("إيقاف الرابط", "Stop the link")} variant="ghost" danger title={t("إيقاف رابط الضيف؟", "Stop the guest link?")} description={t("لن يفتح عند الضيف، ويمكنك تجهيز رابط آخر.", "It stops opening for the guest. You can prepare another.")} confirm={t("إيقاف", "Stop it")} /></div></>
+                  : <div className="px-5 py-5 sm:px-6"><ActButton action={referralShare.bind(null, id, sent!.id)}>{t("تجهيز رابط جديد", "Prepare a new link")}</ActButton></div>}</Card>}
+          </div>
+        </div>
+      ) : offers.length ? (
+        <div className="space-y-5.5">{table}<div className="flex flex-wrap items-center justify-between gap-3 text-sm text-muted"><span>{t("جميع الأسعار تشمل الضرائب والرسوم. لا يصل الضيف أي رابط قبل مراجعة الترشيح.", "All prices include taxes and fees. The guest gets no link before you review the recommendation.")}</span>{sent && <Link href={`/app/referrals/${id}`} className="font-bold text-brand underline-offset-4 hover:underline">{t("العودة إلى المتابعة", "Back to tracking")}</Link>}</div>{!!more.length && <div className="max-w-2xl">{addMore}</div>}</div>
+      ) : (
+        <div className="grid items-start gap-5.5 lg:grid-cols-[1fr_22rem] xl:grid-cols-[1fr_27.1rem]">{received}<div className="space-y-5.5">{addMore}
+          {demoHotel && <Card><CardHead paper="host" title={t("جرّب دور الفندق المستضيف", "Try the hosting hotel's side")} /><div className="px-5 py-6 sm:px-6"><p>{t(`تابع الطلب كموظف في ${n(demoHotel)}، وحدّد سعر الغرفة أو اعتذر عن الطلب.`, `Continue as ${n(demoHotel)}: set a room price or decline.`)}</p><ActButton className="mt-5 w-full" action={demoAs.bind(null, demoHotel.hotel_id, `/app/inbox/${id}`)}>{t("فتح الوارد في الفندق المستضيف", "Open it at the hosting hotel")}</ActButton>
+            <p className="mt-6 border-t border-line pt-5 text-center text-muted">{t(`أو أكمل كموظف في ${a.hotelName!.ar}`, `Or stay at ${a.hotelName!.en}`)}</p><ActButton variant="secondary" className="mt-4 w-full" action={demoReplies.bind(null, id)}>{t("عرض ردود تجريبية", "Show sample replies")}</ActButton></div></Card>}</div></div>
+      )}
+      <Card className="mt-5.5"><details><summary className="fold min-h-15 items-center! px-5 py-3 sm:px-6"><span className="text-[1.1rem] font-bold text-brand">{t("تفاصيل الطلب", "Request details")}</span><span className="text-sm text-muted max-sm:hidden"><Status of="referral" value={r.status} lang={lang} /></span></summary>
+        <div className="border-t-[1.5px] border-line-strong"><Facts className="lg:grid-cols-3" items={[
+          [t("جوال الضيف", "Guest mobile"), <a key="p" dir="ltr" className="underline underline-offset-4" href={`tel:${r.guest_phone}`}>{r.guest_phone}</a>], [t("نوع الغرفة", "Room type"), r.room_kind === "any" ? t("أي نوع مناسب", "Any suitable type") : ROOM_KINDS[r.room_kind][lang]],
+          [t("الميزانية في الليلة", "Budget per night"), `${money(r.budget, lang)} ${r.budget_basis === "total" ? t("لكل الغرف", "for all rooms") : t("للغرفة", "per room")}`], [t("المكان", "Area"), t(`ضمن ${r.radius_km} كم من ${r.hood_ar ?? "وسط المدينة"}`, `Within ${r.radius_km} km of ${r.hood_en ?? "the city centre"}`)], [t("أقل تصنيف", "Minimum category"), count(r.min_stars, "star", lang)],
+          r.needs.length > 0 && [t("متطلبات", "Requirements"), r.needs.map((k: string) => AMENITIES[k][lang]).join(comma)], r.notes && [t("ملاحظة", "Note"), r.notes], [t("أنشأها", "Created by"), r.created_by_name ?? "–"], [t("وقت الإنشاء", "Created"), dateTime(r.created_at, lang)], r.cancel_reason && [t("سبب الإلغاء", "Cancellation reason"), r.cancel_reason]]} />
+          {edit && open && !trip && <div className="border-t border-line px-5 py-4 sm:px-6"><Confirm action={referralCancel.bind(null, id)} label={t("إلغاء الإحالة", "Cancel referral")} variant="outlineDanger" danger title={t("هل تريد إلغاء هذه الإحالة؟", "Cancel this referral?")} description={t("ستُغلق عند جميع الفنادق ويتوقف رابط الضيف.", "It closes for every hotel and the guest link stops working.")} confirm={t("نعم، ألغِها", "Yes, cancel it")}><textarea name="reason" rows={2} maxLength={300} className="field" placeholder={t("السبب (اختياري)", "Reason (optional)")} /></Confirm></div>}</div></details></Card>
     </>
   );
 }

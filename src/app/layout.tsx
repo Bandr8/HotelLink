@@ -12,7 +12,7 @@ export async function generateMetadata(): Promise<Metadata> {
     description: ar ? "عندما يمتلئ فندقك، أحِل الضيف إلى فندق شريك واكسب عمولة موثقة." : "When your hotel is full, refer the guest to a partner hotel and earn a tracked commission.",
   };
 }
-export const viewport: Viewport = { themeColor: "#2a1839" };
+export const viewport: Viewport = { themeColor: "#1d329f" };
 export default async function Root({ children }: { children: ReactNode }) {
   const lang = await getLang();
   return (

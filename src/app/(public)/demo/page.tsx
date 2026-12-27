@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { demoLogin } from "@/app/actions";
 import { ActButton } from "@/components/client";
-import { Copy, Note, PageHead } from "@/components/ui";
+import { Copy, LinkButton, Note, PageHead } from "@/components/ui";
 import { DEMO, getT } from "@/server/web";
 import { DEMO_USERS } from "@/server/demo";
 export const metadata = { title: "دليل العرض" };
@@ -10,17 +10,17 @@ export default async function Demo() {
   const { t, lang } = await getT();
   const who = { a: t("نخلة العليا", "Nakhlat Al Olaya"), b: t("سدرة السليمانية", "Sidrat As Sulimaniyah"), admin: t("إدارة المنصة", "Platform"), guest: t("الضيف", "Guest") };
   const steps: [keyof typeof who, string][] = [
-    ["a", t("افتح «إحالة جديدة»، واملأ طلب ضيف: 3 غرف، ليلتان، 1500 ريال لليلة. راقب قائمة الفنادق المؤهلة وهي تتغير، ثم أرسل.", "Open New referral and fill in a guest request: 3 rooms, 2 nights, SAR 1,500 a night. Watch the eligible hotels change, then send.")],
-    ["b", t("سجّل الدخول بالحساب الثاني، وافتح الطلب من «الطلبات الواردة». لاحظ أن اسم الضيف ورقمه غير ظاهرين. أكّد التوفر وأرسل عرضًا.", "Sign in with the second account and open the request under Incoming requests. The guest's name and number are hidden. Confirm availability and send an offer.")],
-    ["a", t("ارجع إلى الإحالة، وقارن العروض، ثم أنشئ رابط الضيف وانسخه. لفتحه بالرمز على جوالك شغّل المنصة بخيار الجوال، والطريقة في دليل التشغيل.", "Go back to the referral, compare the offers, then create the guest link and copy it. To scan the code with your phone, start the app in phone mode (see the guide).")],
-    ["guest", t("افتح الرابط في نافذة أخرى، واختر العرض، وادفع ببطاقة تجريبية. جرّب بطاقة مرفوضة أولًا.", "Open the link in another window, choose the offer and pay with a test card. Try a declined card first.")],
-    ["b", t("افتح الحجز المؤكد وسجّل اكتمال الإقامة. الإكمال المبكر مسموح في وضع العرض فقط.", "Open the confirmed booking and mark the stay complete. Early completion is allowed in demo mode only.")],
-    ["admin", t("من «العمولات» اعتمد العمولة المستحقة وسجّل التسوية، ثم راجع سجل التدقيق.", "Under Commissions, approve the eligible commission and record its settlement, then check the audit log.")],
-    ["a", t("شاهد العمولة مدفوعة في صفحة العمولات بحساب المالكة نورة.", "See the commission as paid on the Commissions page, signed in as the owner, Noura.")],
+    ["a", t("افتح «إحالة جديدة» واكتب رقم الضيف، ثم 3 غرف و6 ضيوف وليلتين بميزانية 1,500 ريال لكل الغرف في الليلة. راقب قائمة الفنادق المطابقة وهي تتغير، ثم اطلب العروض.", "Open New referral, enter the guest's number, then 3 rooms, 6 guests and 2 nights at SAR 1,500 a night for all rooms. Watch the matching hotels change, then ask for offers.")],
+    ["b", t("من صفحة الطلب اضغط «فتح الوارد في الفندق المستضيف». لاحظ أن اسم الضيف ورقمه غير ظاهرين. قدّم عرضًا بسعر 480 ريالًا، وراجع صافي الفندق قبل الإرسال.", "On the request page, press Open it at the hosting hotel. The guest's name and number are hidden. Offer SAR 480 and check what the hotel keeps before sending.")],
+    ["a", t("عد إلى الفندق المحيل من الزر أعلى الصفحة. اضغط «عرض ردود تجريبية» إن أردت عروضًا أكثر، ثم قارنها ورشّح فندقًا واحدًا وجهّز رابط الضيف.", "Go back to the referring hotel with the button at the top. Press Show sample replies for more offers, compare them, recommend one hotel and prepare the guest's link.")],
+    ["guest", t("افتح رابط الضيف، وراجع الترشيح، وجرّب عملية مرفوضة ثم أكّد الدفع التجريبي. سترى الحجز المؤكد والإيصال. ويمكن للضيف أيضًا أن يطلب بديلًا.", "Open the guest's link, review the recommendation, try a failed payment, then confirm the test payment. You see the confirmation and the receipt. The guest can also ask for another hotel.")],
+    ["b", t("من الحجز اضغط «فتح الحجز لدى المستضيف»، ثم سجّل وصول الضيف ومغادرته. يُسمح بذلك قبل موعده في وضع العرض فقط.", "On the booking, press Open it at the hosting hotel, then record arrival and departure. Doing it ahead of the date is allowed in demo mode only.")],
+    ["admin", t("ادخل بحساب مدير المنصة، واعتمد العمولة المستحقة من «العمولات والتسويات»، وسجّل التسوية، ثم راجع سجل التدقيق.", "Sign in as the platform administrator, approve the eligible commission, record its settlement, then check the audit log.")],
+    ["a", t("ادخل بحساب المالك عبدالعزيز لترى العمولة مدفوعة في صفحة «المالية».", "Sign in as the owner, Abdulaziz, to see the commission as paid under Finance.")],
   ];
   return (
     <div className="mx-auto max-w-6xl px-4 pb-16 sm:px-6">
-      <PageHead title={t("دليل العرض الحي", "Live demo guide")} hint={t("الرحلة الكاملة في نحو عشر دقائق. الفنادق افتراضية، والدفع محاكاة، وكل ما تفعله يُحفظ في قاعدة البيانات.", "The full journey in about ten minutes. Hotels are fictional and payments are simulated, but everything you do is saved to the database.")} />
+      <PageHead title={t("دليل العرض الحي", "Live demo guide")} hint={t("الرحلة الكاملة في نحو عشر دقائق. الفنادق افتراضية، والدفع محاكاة، وكل ما تفعله يُحفظ في قاعدة البيانات.", "The full journey in about ten minutes. Hotels are fictional and payments are simulated, but everything you do is saved to the database.")}><LinkButton href="/journey">{t("شاهد رحلة عبدالله", "Watch Abdullah's journey")}</LinkButton></PageHead>
       <div className="grid items-start gap-8 lg:grid-cols-[1fr_20rem]">
         <ol className="border-[1.5px] border-line-strong">
           {steps.map(([w, s], i) => <li key={i} className="grid grid-cols-[3.2rem_1fr] border-b-[1.5px] border-line-strong last:border-0"><span className={`grid place-items-center border-e-[1.5px] border-line-strong font-display text-3xl font-bold text-brand ${{ a: "bg-refer", b: "bg-host", admin: "bg-office", guest: "bg-white" }[w]}`}>{i + 1}</span><div className="px-4 py-3.5"><Copy side={({ a: "refer", b: "host", admin: "office", guest: "white" } as const)[w]}>{who[w]}</Copy><p className="mt-1.5">{s}</p></div></li>)}

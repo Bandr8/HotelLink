@@ -29,7 +29,7 @@ export default async function Overview({ searchParams }: { searchParams: SP }) {
   const days = lang === "ar" ? ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"] : ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
   return (
     <>
-      <PageHead title={t("نظرة عامة", "Overview")} hint={a.hotelName![lang]} />
+      <PageHead title={t("لوحة التحكم", "Dashboard")} hint={a.hotelName![lang]} />
       {str(sp.denied) && <Note tone="bad" className="mb-4">{t("لا تملك صلاحية فتح تلك الصفحة. اطلبها من مالك الفندق.", "You do not have access to that page. Ask the hotel owner.")}</Note>}
       <div className="mb-10 grid gap-5 lg:grid-cols-2">
         <Card><CardHead paper="refer" title={t("إحالات تنتظر خطوتك", "Referrals in progress")}><LinkButton size="sm" variant="ghost" href="/app/referrals">{t("الكل", "All")}</LinkButton></CardHead>

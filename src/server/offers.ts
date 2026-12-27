@@ -16,7 +16,7 @@ export const offerInput = z.object({
   valid_hours: z.coerce.number().int().min(1).max(72), availability: z.enum(["held", "on_request"]), confirmed: z.boolean().default(false),
 });
 
-/** Most specific active agreement wins: this exact pair, then the receiving hotel's own terms, then the network default. */
+/** Most specific active agreement wins: this exact pair, then the hosting hotel's own terms, then the network default. */
 export async function findAgreement(q: Db, referring: string, receiving: string) {
   const r = await q.one(
     `select * from commission_agreements where is_active and valid_from <= $3::date and (valid_to is null or valid_to >= $3::date)

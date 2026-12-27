@@ -27,11 +27,11 @@ const stayEnd = (b: any) => `${b.check_out}T12:00:00+03:00`;
 // ---------- Guest side ----------
 
 const selectInput = z.object({
-  offer_id: z.string(), name: z.string().trim().min(3).max(120), phone: saPhone, email: z.union([z.literal(""), z.email().max(200)]).default(""),
+  offer_id: z.string(), name: z.string().trim().min(3).max(120), phone: z.union([z.literal(""), saPhone]).default(""), email: z.union([z.literal(""), z.email().max(200)]).default(""),
   note: z.string().trim().max(300).default(""), accept: z.literal(true),
 });
 
-/** Guest picks an offer. Safe to repeat: the same live choice returns the same booking. */
+/** Guest accepts the recommended offer. The number the hotel wrote down is used unless they type another. Safe to repeat: the same live choice returns the same booking. */
 export async function selectOffer(d: Database, token: string, raw: unknown) {
   const link = await linkFromToken(d, token);
   await rateLimit(d, `select:${link.id}`, 20, 3600);
@@ -57,8 +57,9 @@ export async function selectOffer(d: Database, token: string, raw: unknown) {
     const b = await q.one(
       `insert into bookings(code,referral_id,offer_id,referring_hotel_id,receiving_hotel_id,guest_name,guest_phone,guest_email,guest_note,rooms,room_type_id,check_in,check_out,total,vat_rate_bps,vat_amount,status,hold_expires_at,terms_accepted_at,terms_version)
        values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,now(),$19) returning id, code`,
-      [makeCode("BK"), r.id, o.id, r.hotel_id, o.hotel_id, v.name, v.phone, v.email || null, v.note, o.rooms, o.room_type_id, r.check_in, r.check_out, o.total, s.vat_rate_bps, vatIncluded(o.total, s.vat_rate_bps), status, hold.toISOString(), s.terms_version]);
+      [makeCode("BK"), r.id, o.id, r.hotel_id, o.hotel_id, v.name, v.phone || (await q.one("select phone from guests where id=$1", [r.guest_id])).phone, v.email || null, v.note, o.rooms, o.room_type_id, r.check_in, r.check_out, o.total, s.vat_rate_bps, vatIncluded(o.total, s.vat_rate_bps), status, hold.toISOString(), s.terms_version]);
     await q.query("update hotel_offers set status='accepted', updated_at=now() where id=$1", [o.id]);
+    await q.query("update guests set name=$2 where id=$1 and name=''", [r.guest_id, v.name]);
     if (ready) await setAvailability(q, o.id, new Date(hold.getTime() + GRACE_MS).toISOString());
     await event(q, b.id, status);
     await notify(q, o.hotel_id, ready ? "offer_selected" : "offer_needs_confirmation", { code: b.code }, `/app/bookings/${b.id}`, "booking.view");
@@ -207,7 +208,7 @@ async function voidCommission(q: Db, b: any, reason: string, retained: number) {
       [makeCode("CM"), b.id, c.referral_id, c.referring_hotel_id, c.receiving_hotel_id, c.agreement_id, JSON.stringify(c.terms), amount, commission, fee, amount - commission - fee, reason]);
   if (c.settlement_id || c.payout_settlement_id) await adj(-c.booking_amount, -c.commission_amount, -c.platform_fee);
   else await q.query("update commissions set status='cancelled', cancel_reason=$2 where id=$1", [c.id, reason]);
-  // A cancellation penalty belongs to the receiving hotel; no referral commission or fee is taken from it.
+  // A cancellation penalty belongs to the hosting hotel; no referral commission or fee is taken from it.
   if (retained > 0) await adj(retained, 0, 0);
 }
 
@@ -282,6 +283,7 @@ export async function guestCancel(d: Database, token: string, bookingId: string)
   const g = await guestBooking(d, token, bookingId);
   const id = await d.tx(async (q) => {
     const b = await lock(q, g.id);
+    if (b.checked_in_at) fail("stay_started", "سُجّل وصولك. لأي تغيير، تواصل مع الفندق.", "Your arrival is recorded. Contact the hotel for any change.");
     if (b.status === "confirmed" && today() >= b.check_out) fail("bad_state", "انتهت مدة الإقامة.", "The stay has already ended.");
     return cancelTx(q, b, GUEST(b.guest_name), "guest_request", "");
   });
@@ -294,8 +296,9 @@ export async function hotelCancel(d: Database, a: Actor, bookingId: string, kind
     const b = await lock(q, bookingId);
     const sender = b.referring_hotel_id === me.hotelId, receiver = b.receiving_hotel_id === me.hotelId;
     if (!sender && !receiver) notFound();
-    // The sender may only pass on the guest's request; the receiving hotel may only report its own fault or a no-show.
+    // The sender may only pass on the guest's request; the hosting hotel may only report its own fault or a no-show.
     if ((sender && kind !== "guest_request") || (receiver && kind === "guest_request")) fail("forbidden", "هذا الإجراء غير متاح لفندقكم.", "This action is not available to your hotel.");
+    if (b.checked_in_at && kind !== "hotel_fault") fail("stay_started", "سُجّل وصول الضيف، فلا يمكن إلغاء الحجز بهذا السبب.", "The guest's arrival is recorded, so the booking cannot be cancelled for this reason.");
     if (kind === "no_show" && (b.status !== "confirmed" || today() <= b.check_in)) fail("too_early", "يمكن تسجيل عدم الحضور بعد يوم الوصول.", "A no-show can be recorded after the arrival day.");
     return cancelTx(q, b, byUser(a), kind, reason.trim().slice(0, 300));
   });
@@ -308,7 +311,7 @@ export async function adminCancel(d: Database, a: Actor, bookingId: string, reas
   if (id) await runRefund(d, id);
 }
 
-// ---------- Receiving hotel ----------
+// ---------- Hosting hotel ----------
 
 export async function confirmBooking(d: Database, a: Actor, bookingId: string) {
   const me = hotelActor(a, "booking.manage");
@@ -339,6 +342,23 @@ export async function setConfirmationRef(d: Database, a: Actor, bookingId: strin
   if (!u.length) notFound();
   await audit(d, byUser(a), "booking.reference_set", "booking", bookingId, { ref });
 }
+/** The guest is at the desk. Arrival comes before departure, so a stay cannot be completed without it. */
+export async function checkInBooking(d: Database, a: Actor, bookingId: string) {
+  const me = hotelActor(a, "booking.manage");
+  const s = await getSettings(d);
+  await d.tx(async (q) => {
+    const b = await lock(q, bookingId);
+    if (b.receiving_hotel_id !== me.hotelId) notFound();
+    if (b.status !== "confirmed") fail("bad_state", "يُسجّل الوصول للحجز المؤكد فقط.", "Arrival can be recorded for a confirmed booking only.");
+    if (b.checked_in_at) fail("bad_state", "سُجّل وصول الضيف من قبل.", "The guest's arrival is already recorded.");
+    const early = today() < b.check_in;
+    if (early && !s.allow_early_completion) fail("too_early", "يُسجّل الوصول من يوم الوصول.", "Arrival can be recorded from the check-in day.");
+    await q.query("update bookings set checked_in_at=now(), updated_at=now() where id=$1", [b.id]);
+    await event(q, b.id, "checked_in", early ? "early_demo" : null);
+    await notify(q, b.referring_hotel_id, "guest_arrived", { code: b.code, hotel_ar: me.hotelName!.ar, hotel_en: me.hotelName!.en }, `/app/bookings/${b.id}`, "booking.view");
+    await audit(q, byUser(a), "booking.checked_in", "booking", b.id, { code: b.code, early });
+  });
+}
 export async function completeBooking(d: Database, a: Actor, bookingId: string) {
   const me = hotelActor(a, "booking.manage");
   const s = await getSettings(d);
@@ -347,6 +367,7 @@ export async function completeBooking(d: Database, a: Actor, bookingId: string) 
     if (b.receiving_hotel_id !== me.hotelId) notFound();
     if (b.status !== "confirmed") fail("bad_state", "يمكن إكمال الحجز المؤكد فقط.", "Only a confirmed booking can be completed.");
     const early = today() < b.check_out;
+    if (!b.checked_in_at) fail("not_checked_in", "سجّل وصول الضيف أولًا.", "Record the guest's arrival first.");
     if (early && !s.allow_early_completion) fail("stay_not_over", "لا يمكن إكمال الإقامة قبل تاريخ المغادرة.", "A stay cannot be completed before its check-out date.");
     await q.query("update bookings set status='completed', completed_at=now(), completed_early=$2, updated_at=now() where id=$1", [b.id, early]);
     await event(q, b.id, "completed", early ? "early_demo" : null);
