@@ -1,5 +1,5 @@
 import { expect, type Browser, type Page } from "@playwright/test";
-export const PASSWORD = "nuzullink-demo";
+export const PASSWORD = "e2e-demo-password";
 export async function signIn(browser: Browser, email: string, password = PASSWORD) {
   const page = await (await browser.newContext()).newPage();
   await login(page, email, password);

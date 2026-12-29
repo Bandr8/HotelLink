@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { Database, Db } from "./db";
 import { adminActor, audit, byUser, fail, getSettings, hotelActor, mustUuid, notFound, type Actor } from "./core";
 import { notify } from "./notify";
-import { checkTerms, splitBooking, type Terms } from "@/core/commission";
+import { checkTerms, guestDiscount, splitBooking, type Terms } from "@/core/commission";
 import { isDay, today } from "@/core/dates";
 import { makeCode } from "@/core/codes";
 
@@ -11,6 +11,7 @@ export const agreementInput = z.object({
   label: z.string().trim().min(3).max(120), referring_hotel_id: opt, receiving_hotel_id: opt,
   commission_kind: z.enum(["percentage", "fixed_booking", "fixed_room_night"]), commission_value: z.coerce.number().min(0).max(100000),
   fee_kind: z.enum(["percentage", "fixed_booking", "fixed_room_night"]), fee_value: z.coerce.number().min(0).max(100000),
+  discount_kind: z.enum(["percentage", "fixed_booking", "fixed_room_night"]).default("percentage"), discount_value: z.coerce.number().min(0).max(100000).default(0),
   base: z.enum(["gross", "net_of_vat"]), eligible_on: z.enum(["payment", "completion"]), eligibility_days: z.coerce.number().int().min(0).max(90),
   valid_from: z.string().refine(isDay), valid_to: opt,
 });
@@ -19,7 +20,7 @@ export async function createAgreement(d: Database, a: Actor, raw: unknown) {
   adminActor(a, "admin.commissions");
   const v = agreementInput.parse(raw);
   const s = await getSettings(d);
-  const terms: Terms = { ...v, commission_value: Math.round(v.commission_value * 100), fee_value: Math.round(v.fee_value * 100) };
+  const terms: Terms = { ...v, commission_value: Math.round(v.commission_value * 100), fee_value: Math.round(v.fee_value * 100), discount_value: Math.round(v.discount_value * 100) };
   checkTerms(terms, s.max_combined_bps);
   if (v.referring_hotel_id && !v.receiving_hotel_id) fail("need_receiver", "حدد الفندق المستضيف مع الفندق المحيل.", "Choose the hosting hotel along with the referring hotel.");
   if (v.referring_hotel_id && v.referring_hotel_id === v.receiving_hotel_id) fail("same_hotel", "لا يمكن أن يكون الفندقان نفس الفندق.", "The two hotels must be different.");
@@ -35,9 +36,9 @@ export async function createAgreement(d: Database, a: Actor, raw: unknown) {
     if (clash.length && v.valid_from > today()) fail("overlap", "توجد اتفاقية سارية تتداخل مع هذه الفترة. أنهِها أولًا.", "An active agreement overlaps this period. End it first.");
     if (clash.length) await q.query("update commission_agreements set is_active=false, ended_at=now() where id = any($1::uuid[])", [clash.map((c) => c.id)]);
     const g = await q.one(
-      `insert into commission_agreements(label,referring_hotel_id,receiving_hotel_id,commission_kind,commission_value,fee_kind,fee_value,base,eligible_on,eligibility_days,valid_from,valid_to,created_by)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) returning id`,
-      [v.label, v.referring_hotel_id, v.receiving_hotel_id, terms.commission_kind, terms.commission_value, terms.fee_kind, terms.fee_value, v.base, v.eligible_on, v.eligibility_days, v.valid_from, v.valid_to, a.userId]);
+      `insert into commission_agreements(label,referring_hotel_id,receiving_hotel_id,commission_kind,commission_value,fee_kind,fee_value,base,eligible_on,eligibility_days,valid_from,valid_to,created_by,discount_kind,discount_value)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) returning id`,
+      [v.label, v.referring_hotel_id, v.receiving_hotel_id, terms.commission_kind, terms.commission_value, terms.fee_kind, terms.fee_value, v.base, v.eligible_on, v.eligibility_days, v.valid_from, v.valid_to, a.userId, terms.discount_kind, terms.discount_value]);
     await audit(q, byUser(a), "agreement.created", "agreement", g.id, { ...v, replaced: clash.map((c) => c.id) });
   });
 }
@@ -145,5 +146,5 @@ export async function decideDispute(d: Database, a: Actor, id: string, raw: { ou
   });
 }
 
-/** Example figures shown next to a set of terms. */
-export const exampleSplit = (t: Terms, vatBps: number) => { try { return splitBooking(t, 288000, 3, 2, vatBps); } catch { return null; } };
+/** Example figures shown next to a set of terms: 3 rooms, 2 nights, SAR 480. */
+export const exampleSplit = (t: Terms, vatBps: number) => { try { const discount = guestDiscount(t, 48000, 48000, 3, 2); return { ...splitBooking(t, 288000, 3, 2, vatBps, discount), discount }; } catch { return null; } };

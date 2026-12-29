@@ -42,12 +42,22 @@ export default async function Overview({ searchParams }: { searchParams: SP }) {
       <h2 className="mb-4 text-3xl">{t("الأداء", "Performance")}</h2>
       <RangeFilter path="/app" range={r} lang={lang} />
       <StatRow className="mb-5">
-        <Stat side="refer" label={t("إحالات أرسلتها", "Referrals sent")} value={num(s.sent, lang)} hint={t(`${num(s.won, lang)} انتهت بحجز`, `${num(s.won, lang)} became bookings`)} />
-        <Stat side="refer" label={t("نسبة نجاح الإحالات", "Referral conversion")} value={pct(s.rate, lang)} />
-        <Stat side="host" label={t("طلبات استقبلتها", "Referrals received")} value={num(s.received, lang)} hint={t(`${num(s.bookings_in, lang)} انتهت بحجز لديك`, `${num(s.bookings_in, lang)} booked with you`)} />
+        <Stat side="refer" label={t("إجمالي طلبات الحجز", "Booking requests")} value={num(s.sent, lang)} hint={s.ended > 0 && t(`${num(s.ended, lang)} أُغلقت دون حجز`, `${num(s.ended, lang)} closed without a booking`)} />
+        <Stat side="refer" label={t("جديدة، تنتظر العروض", "New, waiting for offers")} value={num(s.fresh, lang)} />
+        <Stat side="refer" label={t("معلّقة، تنتظر قرارًا", "Pending a decision")} value={num(s.pending, lang)} />
+        <Stat side="refer" label={t("مكتملة بحجز", "Completed with a booking")} value={num(s.won, lang)} hint={t(`نسبة النجاح ${pct(s.rate, lang)}`, `${pct(s.rate, lang)} conversion`)} />
+        <Stat label={t("عروض وصلتك", "Offers received")} value={num(s.got, lang)} hint={s.sent > 0 && t(`${num(s.got / s.sent, lang, 1)} لكل طلب`, `${num(s.got / s.sent, lang, 1)} per request`)} />
+        <Stat label={t("حجوزات ناجحة", "Successful bookings")} value={num(s.trips_out + s.trips_in, lang)} hint={t(`${num(s.trips_out, lang)} أحلتها و${num(s.trips_in, lang)} استقبلتها`, `${num(s.trips_out, lang)} referred, ${num(s.trips_in, lang)} received`)} />
+        <Stat label={t("عملاء أحلتهم", "Guests you referred")} value={num(s.guests_out, lang)} hint={t("أقاموا أو أكّدوا الحجز", "Stayed or confirmed")} />
+        <Stat label={t("عملاء استقبلتهم", "Guests you received")} value={num(s.guests_in, lang)} hint={t("من الفنادق الشريكة", "From partner hotels")} />
+        <Stat side="host" label={t("طلبات وصلت إلى فندقك", "Requests sent to you")} value={num(s.received, lang)} hint={t(`قدّمت عروضًا على ${num(s.offered, lang)} منها`, `You made offers on ${num(s.offered, lang)}`)} />
+        <Stat side="host" label={t("عروض قدّمتها", "Offers you made")} value={num(s.made, lang)} />
+        <Stat side="host" label={t("عروض قُبلت", "Offers accepted")} value={num(s.taken, lang)} hint={s.made > 0 && t(`${pct(s.taken / s.made, lang)} من عروضك`, `${pct(s.taken / s.made, lang)} of your offers`)} />
         <Stat side="host" label={t("متوسط سرعة ردك بعرض", "Your average offer response")} value={duration(s.responseMins, lang)} />
-        {fin && <><Stat label={t("عمولات كسبتها", "Commissions earned")} value={money(s.earned, lang)} hint={t(`وصلك منها ${money(paid, lang)}`, `${money(paid, lang)} received so far`)} />
-          <Stat label={t("إيراد الحجوزات الواردة", "Revenue from received bookings")} value={money(s.revenue, lang)} /><Stat label={t("عمولات دفعتها لغيرك", "Commissions paid to others")} value={money(s.paid_out, lang)} /><Stat label={t("صافي إيرادك بعد الخصم", "Net after commission and fees")} value={money(s.net, lang)} /></>}
+        {fin && <><Stat label={t("إجمالي عمولاتك", "Commissions earned")} value={money(s.earned, lang)} hint={t(`وصلك منها ${money(paid, lang)}`, `${money(paid, lang)} received so far`)} />
+          <Stat label={t("خصومات حصل عليها العملاء", "Guest discounts")} value={money(s.discount_out + s.discount_in, lang)} hint={t(`${money(s.discount_in, lang)} من حجوزات استقبلتها`, `${money(s.discount_in, lang)} on bookings you received`)} />
+          <Stat label={t("إيراد الحجوزات الواردة", "Revenue from received bookings")} value={money(s.revenue, lang)} hint={t(`دفعت منها ${money(s.paid_out, lang)} عمولات`, `${money(s.paid_out, lang)} went to commissions`)} />
+          <Stat label={t("صافي إيرادك", "Your net revenue")} value={money(s.net, lang)} hint={t("بعد العمولات ورسوم المنصة", "After commissions and platform fees")} /></>}
       </StatRow>
       <div className="grid gap-5 lg:grid-cols-2">
         <Card><CardHead title={t("الإحالات المرسلة ونجاحها", "Referrals sent and booked")} /><Chart rows={rows} series={[{ key: "sent", label: t("مرسلة", "Sent"), color: C1 }, { key: "won", label: t("محجوزة", "Booked"), color: C2 }]} /></Card>

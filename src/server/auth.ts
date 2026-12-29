@@ -2,6 +2,7 @@ import { createHash, randomBytes, scrypt as scryptCb, timingSafeEqual } from "no
 import { promisify } from "node:util";
 import type { Db } from "./db";
 import { audit, fail, rateLimit, type Actor } from "./core";
+import { LOCKED } from "./lock";
 
 const scrypt = promisify(scryptCb) as (p: string, s: Buffer, n: number, o: object) => Promise<Buffer>;
 const COST = { N: 32768, r: 8, p: 1, maxmem: 96 * 1024 * 1024 };
@@ -19,24 +20,37 @@ export async function verifyPassword(p: string, stored: string) {
 export function checkPassword(p: string) {
   if (p.length < 10 || p.length > 200) fail("weak_password", "كلمة المرور يجب ألا تقل عن 10 خانات.", "The password must be at least 10 characters.");
 }
+/** For hosts without a terminal: ADMIN_EMAIL and ADMIN_PASSWORD create the first real administrator when the site starts. */
+export async function ensureAdmin(d: Db) {
+  const email = process.env.ADMIN_EMAIL?.trim().toLowerCase(), password = process.env.ADMIN_PASSWORD;
+  if (!email?.includes("@") || !password || (await d.one("select 1 from users where email=$1", [email]))) return;
+  checkPassword(password);
+  await d.query("insert into users(name,email,password_hash,platform_role) values ('مدير المنصة',$1,$2,'platform_admin') on conflict do nothing", [email, await hashPassword(password)]);
+}
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 let dummy: Promise<string> | undefined;
 
 export async function login(d: Db, email: string, password: string, ip: string | null, ua: string | null) {
   email = email.trim().toLowerCase();
   await rateLimit(d, `login:${sha(email)}`, 8, 900);
-  await rateLimit(d, `login-ip:${ip ?? "local"}`, 60, 900);
+  await rateLimit(d, `login-ip:${ip ?? "local"}`, LOCKED() ? 300 : 60, 900);
   const u = await d.one("select * from users where email = $1", [email]);
   // Same work for unknown addresses, so timing does not reveal which emails exist.
   const ok = await verifyPassword(password, u?.password_hash ?? (await (dummy ??= hashPassword("not-a-real-password"))));
-  if (!u || !ok || !u.is_active) return fail("bad_login", "البريد أو كلمة المرور غير صحيحة.", "The email or password is incorrect.");
+  if (!u || !ok) return fail("bad_login", "البريد أو كلمة المرور غير صحيحة.", "The email or password is incorrect.");
+  return startSession(d, u.id, ip, ua);
+}
+/** Everything after the person is known. The demo buttons start here, because their accounts are open to every visitor. */
+export async function startSession(d: Db, userId: string, ip: string | null, ua: string | null) {
+  const u = await d.one("select * from users where id = $1 and is_active", [userId]);
+  if (!u) return fail("bad_login", "البريد أو كلمة المرور غير صحيحة.", "The email or password is incorrect.");
   const m = u.platform_role ? null : await d.one("select hotel_id from hotel_users where user_id = $1 and is_active order by created_at limit 1", [u.id]);
   if (!u.platform_role && !m) return fail("bad_login", "هذا الحساب غير مرتبط بفندق نشط.", "This account is not linked to an active hotel.");
   const token = randomBytes(32).toString("base64url");
   await d.query("delete from sessions where expires_at < now()");
   await d.query("insert into sessions(token_hash,user_id,hotel_id,ip,user_agent,expires_at) values ($1,$2,$3,$4,$5,now() + make_interval(hours => $6))", [sha(token), u.id, m?.hotel_id ?? null, ip, ua?.slice(0, 200) ?? null, SESSION_HOURS]);
   await d.query("update users set last_login_at = now() where id = $1", [u.id]);
-  await d.query("delete from rate_limits where key = $1", [`login:${sha(email)}`]);
+  await d.query("delete from rate_limits where key = $1", [`login:${sha(u.email)}`]);
   await audit(d, { type: "user", id: u.id, name: u.name, hotelId: m?.hotel_id, ip }, "auth.login", "user", u.id);
   return { token, platform: !!u.platform_role };
 }

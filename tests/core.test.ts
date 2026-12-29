@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { checkTerms, refundDue, splitBooking, vatIncluded, type Terms } from "@/core/commission";
+import { checkTerms, guestDiscount, refundDue, splitBooking, vatIncluded, type Terms } from "@/core/commission";
 import { matchHotel, type Candidate, type MatchRequest, type SenderPrefs } from "@/core/matching";
 import { distanceKm } from "@/core/geo";
 import { checkInMoment } from "@/core/dates";
+import { offerState } from "@/core/labels";
 import { emailHtml } from "@/server/notify";
 
-const T: Terms = { commission_kind: "percentage", commission_value: 1000, fee_kind: "percentage", fee_value: 300, base: "gross", eligible_on: "completion", eligibility_days: 0 };
+const T: Terms = { commission_kind: "percentage", commission_value: 1000, fee_kind: "percentage", fee_value: 300, discount_kind: "percentage", discount_value: 500, base: "gross", eligible_on: "completion", eligibility_days: 0 };
 describe("commission maths", () => {
   it("splits the worked example and always adds up", () => {
     expect(splitBooking(T, 288000, 3, 2, 1500)).toEqual({ base: 288000, commission: 28800, fee: 8640, net: 250560 });
@@ -25,13 +26,40 @@ describe("commission maths", () => {
     expect(() => checkTerms({ ...T, commission_value: 3900 }, 4000)).toThrow(/terms_over_cap/);
   });
 });
+describe("guest discount", () => {
+  it("comes out of the host's share and leaves the commission and fee whole", () => {
+    const off = guestDiscount(T, 48000, 48000, 3, 2), s = splitBooking(T, 288000, 3, 2, 1500, off);
+    expect(off).toBe(14400);
+    expect(s).toEqual({ base: 288000, commission: 28800, fee: 8640, net: 236160 });
+    expect(s.commission + s.fee + s.net + off).toBe(288000);
+  });
+  it("never applies above the hotel's registered price", () => {
+    expect(guestDiscount(T, 48001, 48000, 3, 2)).toBe(0);
+    expect(guestDiscount({ ...T, discount_value: 0 }, 40000, 48000, 3, 2)).toBe(0);
+    expect(guestDiscount({ ...T, discount_kind: "fixed_room_night", discount_value: 1000 }, 48000, 48000, 3, 2)).toBe(6000);
+  });
+  it("counts towards the cap", () => {
+    expect(() => checkTerms({ ...T, commission_value: 2000, fee_value: 1000, discount_value: 1100 }, 4000)).toThrow(/terms_over_cap/);
+    expect(() => checkTerms({ ...T, commission_value: 2000, fee_value: 1000, discount_value: 1000 }, 4000)).not.toThrow();
+  });
+});
+describe("offer states", () => {
+  const later = new Date(Date.now() + 36e5), ago = (s: number) => new Date(Date.now() - s * 1000);
+  it("names each state from the stored facts", () => {
+    expect(offerState({ status: "active", expires_at: later, seen_at: null })).toBe("new");
+    expect(offerState({ status: "active", expires_at: later, seen_at: ago(5) }, 60_000)).toBe("new");
+    expect(offerState({ status: "active", expires_at: later, seen_at: ago(90) }, 60_000)).toBe("review");
+    expect(offerState({ status: "active", expires_at: ago(1), seen_at: ago(90) })).toBe("expired");
+    expect(offerState({ status: "accepted", expires_at: ago(1) })).toBe("accepted");
+  });
+});
 describe("cancellation policy", () => {
-  const o = { cancel_policy: "free_until", free_cancel_hours: 24, late_cancel_penalty: "first_night", price_per_night: 48000, rooms: 3, total: 288000 }, ci = checkInMoment("2027-01-10");
+  const o = { cancel_policy: "free_until", free_cancel_hours: 24, late_cancel_penalty: "first_night", nights: 2 }, ci = checkInMoment("2027-01-10");
   it("honours the free window to the minute", () => {
-    expect(refundDue(o, ci, new Date("2027-01-09T15:00:00+03:00"))).toBe(288000);
-    expect(refundDue(o, ci, new Date("2027-01-09T15:01:00+03:00"))).toBe(144000);
-    expect(refundDue({ ...o, late_cancel_penalty: "full" }, ci, new Date("2027-01-10T00:00:00+03:00"))).toBe(0);
-    expect(refundDue({ ...o, cancel_policy: "non_refundable" }, ci, new Date("2027-01-01"))).toBe(0);
+    expect(refundDue(o, 273600, ci, new Date("2027-01-09T15:00:00+03:00"))).toBe(273600);
+    expect(refundDue(o, 273600, ci, new Date("2027-01-09T15:01:00+03:00"))).toBe(136800);
+    expect(refundDue({ ...o, late_cancel_penalty: "full" }, 273600, ci, new Date("2027-01-10T00:00:00+03:00"))).toBe(0);
+    expect(refundDue({ ...o, cancel_policy: "non_refundable" }, 273600, ci, new Date("2027-01-01"))).toBe(0);
   });
 });
 describe("matching", () => {

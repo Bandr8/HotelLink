@@ -95,8 +95,8 @@ export async function seedReference(d: Database) {
     await q.query("insert into platform_settings(key,value) values ('reference_seeded','true'::jsonb)");
     // Starting terms only: an administrator edits or replaces them from the commission page.
     await q.query(
-      `insert into commission_agreements(label,commission_kind,commission_value,fee_kind,fee_value,valid_from)
-       values ('الشروط الافتراضية للشبكة','percentage',600,'percentage',400,'2020-01-01')`,
+      `insert into commission_agreements(label,commission_kind,commission_value,fee_kind,fee_value,discount_kind,discount_value,valid_from)
+       values ('الشروط الافتراضية للشبكة','percentage',600,'percentage',400,'percentage',500,'2020-01-01')`,
     );
   });
 }

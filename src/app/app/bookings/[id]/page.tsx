@@ -18,7 +18,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   if (!data) notFound();
   const { b } = data, mine = b.referring_hotel_id === a.hotelId, manage = can(a, "booking.manage"), s = await getSettings(d), demo = DEMO();
   const unpaid = ["pending_availability", "awaiting_payment"].includes(b.status), live = b.status === "confirmed", arrived = !!b.checked_in_at, soon = s.allow_early_completion;
-  const back = refundDue(b, checkInMoment(b.check_in), new Date());
+  const back = refundDue(b as any, b.total, checkInMoment(b.check_in), new Date());
   const link = mine && unpaid && can(a, "referral.create") ? await currentLink(d, b.rid) : null;
   const other = mine ? b.receiving_hotel_id : b.referring_hotel_id, there = `/app/bookings/${id}`;
   const told = t("يُبلَّغ الفندق المحيل بتحديث حالة الإقامة.", "The referring hotel is told about each change.");

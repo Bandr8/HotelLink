@@ -1,5 +1,6 @@
 import { preferencesAction } from "@/app/actions";
 import { ActionForm, Check2, Field, Select, Submit } from "@/components/client";
+import { LockedNote } from "@/components/locked";
 import { PasswordForm } from "@/components/password";
 import { Card, CardHead, Note, PageHead } from "@/components/ui";
 import { count } from "@/core/format";
@@ -11,7 +12,7 @@ export default async function Settings() {
   const { a, d, t, lang } = await hotelPage(null, { anyStatus: true });
   const p = await d.one("select * from hotel_preferences where hotel_id=$1", [a.hotelId]);
   return (
-    <><PageHead title={t("الإعدادات", "Settings")} />
+    <><PageHead title={t("الإعدادات", "Settings")} /><LockedNote />
       <div className="grid items-start gap-5 lg:grid-cols-[1.5fr_1fr]">
         <Card><CardHead title={t("المطابقة والاستقبال", "Matching and receiving")} hint={t("تُطبق على كل طلب جديد ترسله أو تستقبله.", "Applied to every new request you send or receive.")} /><ActionForm action={preferencesAction} className="space-y-4 p-5"><fieldset disabled={!can(a, "settings.edit")} className="space-y-4">
           <Check2 name="accepting_referrals" defaultChecked={p.accepting_referrals} label={t("نستقبل ضيوفًا مُحالين", "We accept referred guests")} hint={t("أوقفه عندما يمتلئ فندقكم حتى لا تصلكم طلبات.", "Turn off when you are full, so requests stop arriving.")} />

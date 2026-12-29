@@ -40,9 +40,12 @@ export const FREE_ROOMS = (rt: string, from: string, to: string, except = "null:
       and ac.valid_until > now() and ac.check_in <= night::date and ac.check_out > night::date and ac.id is distinct from ${except}
     group by night) busy), 0))::int`;
 
+/** A hotel's first photo, as an address the browser can open. */
+export const PHOTO = (hotel: string) => `(select coalesce(p.static_path, '/api/photos/' || p.id) from hotel_photos p where p.hotel_id=${hotel} and p.kind='photo' order by p.sort limit 1)`;
+
 async function candidates(q: Db, me: string, v: { check_in: string; check_out: string }): Promise<(Candidate & Record<string, any>)[]> {
   const hotels = await q.query(
-    `select h.id, h.status, h.city_id, h.lat, h.lng, h.stars, h.amenities, h.name_ar, h.name_en, h.category, n.name_ar hood_ar, n.name_en hood_en,
+    `select h.id, h.status, h.city_id, h.lat, h.lng, h.stars, h.amenities, h.name_ar, h.name_en, h.category, n.name_ar hood_ar, n.name_en hood_en, ${PHOTO("h.id")} photo,
             (select count(*) from referral_recipients x join referral_requests y on y.id = x.referral_id where y.hotel_id = h.id and x.hotel_id = $1 and x.sent_at > now() - interval '30 days') returned,
             pr.accepting_referrals, coalesce(p.status,'none') pstatus, coalesce(mine.is_preferred,false) preferred,
             (coalesce(mine.is_blocked,false) or coalesce(theirs.is_blocked,false)) blocked
@@ -55,7 +58,7 @@ async function candidates(q: Db, me: string, v: { check_in: string; check_out: s
   return hotels.map((h) => ({
     id: h.id, status: h.status, cityId: h.city_id, point: { lat: h.lat, lng: h.lng }, stars: h.stars, accepting: h.accepting_referrals, amenities: h.amenities,
     partnership: h.pstatus === "active" ? "active" : h.pstatus === "pending" ? "pending" : "none", preferred: h.preferred, blocked: h.blocked,
-    name_ar: h.name_ar, name_en: h.name_en, hood_ar: h.hood_ar, hood_en: h.hood_en, lat: h.lat, lng: h.lng, returned: h.returned,
+    name_ar: h.name_ar, name_en: h.name_en, hood_ar: h.hood_ar, hood_en: h.hood_en, lat: h.lat, lng: h.lng, photo: h.photo as string | null, returned: h.returned,
     rooms: rooms.filter((r) => r.hotel_id === h.id).map((r) => ({ kind: r.kind, capacity: r.capacity, free: r.free, basePrice: r.base_price })),
   }));
 }
@@ -78,7 +81,7 @@ export async function matchFor(q: Db, me: string, v: Stay) {
     origin, radius: Math.min(v.radius_km, p.max_radius_km),
     matches: rankHotels(req, prefs, list).map((m) => {
       const h = info.get(m.id)!;
-      return { ...m, name_ar: h.name_ar as string, name_en: h.name_en as string, hood_ar: h.hood_ar as string, hood_en: h.hood_en as string, stars: h.stars, preferred: h.preferred, partnership: h.partnership, lat: h.lat as number, lng: h.lng as number, returned: h.returned as number };
+      return { ...m, name_ar: h.name_ar as string, name_en: h.name_en as string, hood_ar: h.hood_ar as string, hood_en: h.hood_en as string, stars: h.stars, preferred: h.preferred, partnership: h.partnership, lat: h.lat as number, lng: h.lng as number, photo: h.photo as string | null, returned: h.returned as number };
     // Blocks are private: the other side only ever sees "not available".
     }).filter((m) => !m.reasons.includes("blocked")),
   };
@@ -203,11 +206,13 @@ export async function getReferral(q: Db, hotelId: string, id: string) {
   return r ?? notFound();
 }
 export const referralRecipients = (q: Db, id: string) =>
-  q.query("select rr.*, h.name_ar, h.name_en, h.stars, n.name_ar hood_ar, n.name_en hood_en, c.name_ar city_ar, c.name_en city_en from referral_recipients rr join hotels h on h.id=rr.hotel_id join neighborhoods n on n.id=h.neighborhood_id join cities c on c.id=h.city_id where rr.referral_id=$1 order by rr.score desc", [id]);
+  q.query(`select rr.*, h.name_ar, h.name_en, h.stars, h.lat, h.lng, ${PHOTO("h.id")} photo, (select min(base_price) from room_types t where t.hotel_id=h.id and t.is_active) from_price, n.name_ar hood_ar, n.name_en hood_en, c.name_ar city_ar, c.name_en city_en from referral_recipients rr join hotels h on h.id=rr.hotel_id join neighborhoods n on n.id=h.neighborhood_id join cities c on c.id=h.city_id where rr.referral_id=$1 order by rr.score desc`, [id]);
 export const referralOffers = (q: Db, id: string) =>
-  q.query(`select o.*, h.name_ar, h.name_en, h.stars, h.category, n.name_ar hood_ar, n.name_en hood_en, c.name_ar city_ar, c.name_en city_en, rt.name_ar room_ar, rt.name_en room_en, rt.kind room_kind, rt.capacity, rr.distance_km, ac.mode, ac.confirmed_at
+  q.query(`select o.*, h.name_ar, h.name_en, h.stars, h.category, h.lat, h.lng, ${PHOTO("h.id")} photo, extract(epoch from rr.responded_at - rr.sent_at)::float8 / 60 reply_mins, n.name_ar hood_ar, n.name_en hood_en, c.name_ar city_ar, c.name_en city_en, rt.name_ar room_ar, rt.name_en room_en, rt.kind room_kind, rt.capacity, rr.distance_km, ac.mode, ac.confirmed_at
     from hotel_offers o join hotels h on h.id=o.hotel_id join neighborhoods n on n.id=h.neighborhood_id join cities c on c.id=h.city_id join room_types rt on rt.id=o.room_type_id join referral_recipients rr on rr.id=o.recipient_id
-    join availability_confirmations ac on ac.id=o.availability_id where o.referral_id=$1 order by array_position(array['accepted','active','rejected','expired','withdrawn'], o.status), o.total`, [id]);
+    join availability_confirmations ac on ac.id=o.availability_id where o.referral_id=$1 order by array_position(array['accepted','active','rejected','expired','withdrawn'], o.status), o.guest_total`, [id]);
+/** The referring hotel has opened its offers, so each hosting hotel sees that its offer is being reviewed. */
+export const markOffersSeen = (q: Db, id: string) => q.query("update hotel_offers set seen_at=now() where referral_id=$1 and status='active' and seen_at is null", [id]);
 
 /** Hosting hotel's view. No guest name, phone or email: those are released only with a confirmed or paid booking. */
 export async function getIncoming(q: Db, hotelId: string, id: string) {

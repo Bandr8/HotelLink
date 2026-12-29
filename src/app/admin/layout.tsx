@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { logoutAction } from "@/app/actions";
+import { DemoStrip } from "@/components/locked";
 import { PasswordForm } from "@/components/password";
 import { Shell, type NavGroup } from "@/components/shell";
 import { Card } from "@/components/ui";
@@ -16,5 +17,5 @@ export default async function AdminLayout({ children }: { children: ReactNode })
     { copy: "office", title: t("المالية", "Finance"), items: [{ href: "/admin/commissions", label: t("العمولات والتسويات", "Commissions and settlements"), badge: c.eligible }, { href: "/admin/revenue", label: t("إيرادات المنصة", "Platform revenue") }] },
     { copy: "office", title: t("النظام", "System"), items: [...(can(a, "admin.settings") ? [{ href: "/admin/settings", label: t("إعدادات المنصة", "Platform settings") } as const] : []), { href: "/admin/audit", label: t("سجل التدقيق", "Audit log") }] },
   ];
-  return <Shell nav={nav} name={t("إدارة المنصة", "Platform administration")} sub={a.name} unread={await unreadCount(d, a)} bell="/admin/notifications" logout={logoutAction} demo={DEMO()}>{a.mustChange ? <Card className="mx-auto mt-10 max-w-md p-6"><h1 className="mb-5 text-2xl">{t("اختر كلمة مرور جديدة", "Choose a new password")}</h1><PasswordForm /></Card> : children}</Shell>;
+  return <><DemoStrip /><Shell nav={nav} name={t("إدارة المنصة", "Platform administration")} sub={a.name} unread={await unreadCount(d, a)} bell="/admin/notifications" logout={logoutAction} demo={DEMO()}>{a.mustChange ? <Card className="mx-auto mt-10 max-w-md p-6"><h1 className="mb-5 text-2xl">{t("اختر كلمة مرور جديدة", "Choose a new password")}</h1><PasswordForm /></Card> : children}</Shell></>;
 }

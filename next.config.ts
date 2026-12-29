@@ -12,12 +12,13 @@ const csp = [
   "form-action 'self' https://*.moyasar.com",
 ].join("; ");
 
+// On Vercel the site is the public demo unless its settings say otherwise: DEMO_MODE=0 starts it as a real service with an empty database.
+const cloud = !!process.env.VERCEL;
 const config: NextConfig = {
-  output: "standalone",
+  ...(cloud ? { env: { DEMO_MODE: process.env.DEMO_MODE ?? "1", DEMO_LOCK: process.env.DEMO_LOCK ?? "1" } } : { output: "standalone" as const, outputFileTracingIncludes: { "/**": ["./node_modules/@electric-sql/pglite/dist/*"] } }),
   poweredByHeader: false,
   serverExternalPackages: ["@electric-sql/pglite", "pg"],
-  outputFileTracingIncludes: { "/**": ["./node_modules/@electric-sql/pglite/dist/*"] },
-  outputFileTracingExcludes: { "/**": ["./node_modules/@img/**", "./node_modules/sharp/**"] },
+  outputFileTracingExcludes: { "/**": ["./node_modules/@img/**", "./node_modules/sharp/**", "./data/**", "./.e2e/**", "./dist/**", "./brand/**"] },
   images: { unoptimized: true },
   experimental: { serverActions: { bodySizeLimit: "5mb" } },
   async headers() {

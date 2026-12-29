@@ -5,13 +5,13 @@ import { count, money, pct, sep } from "@/core/format";
 import { DEMO, getT } from "@/server/web";
 
 /** One booking runs through the whole page: 3 rooms for 2 nights at SAR 480, with the network's default rates. */
-const TOTAL = 288000, COMMISSION = 0.06, FEE = 0.04, CODE = "004817";
+const PRICE = 288000, COMMISSION = 0.06, FEE = 0.04, DISCOUNT = 0.05, TOTAL = PRICE * (1 - DISCOUNT), CODE = "004817";
 
 export default async function Home() {
   const { t, lang } = await getT();
   const m = (n: number) => money(n, lang), p = (n: number) => pct(n, lang);
   const wrap = "mx-auto max-w-[84.5rem] px-4 sm:px-6";
-  const commission = TOTAL * COMMISSION, fee = TOTAL * FEE;
+  const commission = PRICE * COMMISSION, fee = PRICE * FEE, saved = PRICE * DISCOUNT;
   const stay = `${count(3, "room", lang)}${sep(lang)}${count(2, "night", lang)}`;
   const guest: [string, string] = [t("الضيف", "Guest"), t("عبدالله الحربي", "Abdullah Alharbi")];
   const cancel: [string, string] = [t("سياسة الإلغاء", "Cancellation"), t("إلغاء مجاني حتى 24 ساعة قبل الوصول", "Free until 24 hours before arrival")];
@@ -19,26 +19,27 @@ export default async function Home() {
   const earns: [string, string] = [t(`عمولة الإحالة (${p(COMMISSION)})`, `Referral commission (${p(COMMISSION)})`), m(commission)];
   const steps: [string, string, string][] = [
     ["bg-refer", t("أرسل طلب الضيف", "Send the guest's request"), t("بعد موافقته، أدخل تواريخ الإقامة وعدد الغرف والميزانية دون مشاركة بياناته الشخصية.", "With their consent, enter the dates, rooms and budget without sharing their personal details.")],
-    ["bg-host", t("قارن العروض", "Compare offers"), t("قارن عروض الفنادق القريبة من نفس الفئة، واختر الأنسب لموقع الضيف وميزانيته.", "Compare offers from nearby hotels in the same category and pick the best fit for the guest's location and budget.")],
-    ["bg-ground", t("رشّح فندقًا واحدًا", "Recommend one hotel"), t("أرسل للضيف رابط العرض المرشّح. يراجع التفاصيل ثم يؤكد الحجز ويدفع أو يطلب بديلًا.", "Send the guest a link to the recommended offer. They review it, then book and pay or ask for an alternative.")],
+    ["bg-host", t("قارن العروض", "Compare offers"), t("تتنافس الفنادق القريبة من نفس الفئة على الطلب. قارن السعر والمسافة وسرعة الرد، وشاهدها على الخريطة.", "Nearby hotels in the same category compete for the request. Compare price, distance and reply time, and see them on the map.")],
+    ["bg-ground", t("أرسل أفضلها للضيف", "Send the guest the best"), t("رشّح عرضًا واحدًا أو أرسل عدة عروض في رابط واحد. يختار الضيف ويدفع بخصم، أو يطلب بديلًا.", "Recommend one offer or send several in one link. The guest chooses and pays with a discount, or asks for an alternative.")],
     ["bg-office", t("احصل على عمولتك", "Earn your commission"), t("تتبّع الحجز برقم الإحالة، وعند اكتمال إقامة الضيف تُحتسب عمولتك.", "Follow the booking by its referral number. Your commission counts once the guest's stay is complete.")],
   ];
   /** null is printed as a blocked-out box: that party's copy does not carry it. */
   const copies: { who: string; bg: string; at: string; rows: [string, string | null, string?][] }[] = [
     { who: t("نسخة الفندق المحيل", "Referring hotel's copy"), bg: "bg-refer", at: "", rows: [guest, [t("عروض الفنادق", "Hotel offers"), t("كل العروض للمقارنة", "Every offer, to compare")], [t("تفاصيل الإقامة", "The stay"), stay], cancel, [t("إجمالي الحجز", "Booking total"), m(TOTAL)], earns] },
     { who: t("نسخة الفندق المستضيف", "Hosting hotel's copy"), bg: "bg-host", at: "lg:mt-14 lg:-ms-6", rows: [[guest[0], null, t("يظهر بعد تأكيد الحجز", "Shown once the booking is confirmed")], [t("عروض الفنادق", "Hotel offers"), t("عرضه فقط", "Its own offer only")], [t("تفاصيل الإقامة", "The stay"), stay], cancel, [t("إجمالي الحجز", "Booking total"), m(TOTAL)], earns, [t(`رسوم المنصة (${p(FEE)})`, `Platform fee (${p(FEE)})`), m(fee)]] },
-    { who: t("نسخة الضيف", "Guest's copy"), bg: "bg-white", at: "lg:mt-28 lg:-ms-6", rows: [guest, [t("العرض المرشّح", "Recommended offer"), partner], [t("تفاصيل الإقامة", "The stay"), stay], cancel, [t("إجمالي الحجز", "Booking total"), m(TOTAL)]] },
+    { who: t("نسخة الضيف", "Guest's copy"), bg: "bg-white", at: "lg:mt-28 lg:-ms-6", rows: [guest, [t("العرض الذي اختاره", "The offer chosen"), partner], [t("تفاصيل الإقامة", "The stay"), stay], cancel, [t(`خصم الحجز عبر المنصة (${p(DISCOUNT)})`, `Discount for booking here (${p(DISCOUNT)})`), m(saved)], [t("إجمالي الحجز", "Booking total"), m(TOTAL)]] },
   ];
   const split = [
-    { l: t("الفندق المستضيف", "Hosting hotel"), v: TOTAL - commission - fee, r: 1 - COMMISSION - FEE, c: "bg-host", d: t("صافي حصته من الحجز", "Its net share of the booking") },
+    { l: t("الفندق المستضيف", "Hosting hotel"), v: PRICE - commission - fee - saved, r: 1 - COMMISSION - FEE - DISCOUNT, c: "bg-host", d: t("صافي حصته من الحجز", "Its net share of the booking") },
     { l: t("الفندق المحيل", "Referring hotel"), v: commission, r: COMMISSION, c: "bg-refer", d: t("عمولة إحالة الضيف", "For referring the guest") },
     { l: t("المنصة", "Platform"), v: fee, r: FEE, c: "bg-office", d: t("رسوم الحجز المكتمل", "Fee on a completed booking") },
+    { l: t("الضيف", "Guest"), v: saved, r: DISCOUNT, c: "bg-white", d: t("خصم يوفّره من سعر الفندق", "A discount off the hotel's price") },
   ];
   const parts: [string, string][] = [
-    [t("لموظف الاستقبال", "For the front desk"), t("قارن عروض الفنادق، ورشّح للضيف فندقًا يناسب طلبه. أرسل له رابط العرض لتأكيد الحجز.", "Compare hotel offers and recommend one that fits the request. Send the guest the link to confirm the booking.")],
+    [t("لموظف الاستقبال", "For the front desk"), t("قارن عروض الفنادق، ورشّح للضيف ما يناسب طلبه. أرسل له الرابط ليختار ويؤكد الحجز.", "Compare hotel offers and recommend what fits the request. Send the guest the link to choose and book.")],
     [t("للفندق المستضيف", "For the hosting hotel"), t("استقبل طلبات تناسب موقع فندقك وتصنيفه. أكّد توفّر الغرف وحدّد السعر وسياسة الإلغاء.", "Receive requests that fit your location and category. Confirm the rooms and set the price and cancellation policy.")],
     [t("للإدارة المالية", "For finance"), t("راجع كل عمولة برقم الإحالة والحجز، وتابع حالة الإقامة وأي مبالغ مستردة.", "Trace every commission by referral and booking number, and follow the stay and any refunds.")],
-    [t("للضيف", "For the guest"), t("راجع الفندق والسعر وشروط الإلغاء من رابط واحد. أكّد الحجز وادفع من جوالك أو اطلب بديلًا.", "Review the hotel, price and cancellation terms from one link. Book and pay from your phone, or ask for an alternative.")],
+    [t("للضيف", "For the guest"), t("قارن العروض وأسعارها وشروط الإلغاء من رابط واحد. احجز بخصم وادفع من جوالك أو اطلب بديلًا.", "Compare the offers, prices and cancellation terms from one link. Book and pay from your phone, or ask for an alternative.")],
   ];
   const Line = ({ k, children, big }: { k: string; children: ReactNode; big?: boolean }) => <div className="border-t-[1.5px] border-brand pt-2 pb-3"><dt className="text-[0.98rem] text-brand">{k}</dt><dd className={cn("text-[1.25rem] leading-snug font-bold", big && "text-[2.35rem] leading-tight text-brand")}>{children}</dd></div>;
   const H2 = ({ children }: { children: ReactNode }) => <h2 className="text-[2rem] leading-snug sm:text-[2.9rem]">{children}</h2>;
@@ -97,11 +98,11 @@ export default async function Home() {
         <div className={cn(wrap, "py-14 lg:py-18")}>
           <div className="grid gap-x-12 gap-y-3 lg:grid-cols-[1fr_35rem] lg:items-center">
             <H2>{t("أين يذهب كل ريال من الحجز؟", "Where does every riyal go?")}</H2>
-            <p className="max-w-[29rem] text-[1.03rem]">{t("مثال توضيحي لحجز 3 غرف لليلتين بسعر 480 ريالًا للغرفة في الليلة. تُخصم العمولات من قيمة الحجز بعد اكتمال الإقامة.", "A worked example: 3 rooms for 2 nights at SAR 480 per room per night. Commissions are deducted from the booking once the stay is complete.")}</p>
+            <p className="max-w-[29rem] text-[1.03rem]">{t("مثال توضيحي لحجز 3 غرف لليلتين بسعر 480 ريالًا للغرفة في الليلة. النسب من سعر الفندق قبل الخصم، وتضبطها إدارة المنصة لكل اتفاقية.", "A worked example: 3 rooms for 2 nights at SAR 480 per room per night. The rates apply to the hotel's price before the discount, and the platform sets them for each agreement.")}</p>
           </div>
-          <p className="mt-8 flex items-baseline justify-between gap-4 text-[1.15rem] font-bold text-brand">{t("يدفع الضيف", "The guest pays")}<b className="text-3xl sm:text-[2.2rem]">{m(TOTAL)}</b></p>
+          <p className="mt-8 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 text-[1.15rem] font-bold text-brand"><span>{t(`سعر الفندق ${m(PRICE)}، ويدفع الضيف بعد الخصم`, `The hotel's price is ${m(PRICE)}. After the discount the guest pays`)}</span><b className="text-3xl sm:text-[2.2rem]">{m(TOTAL)}</b></p>
           <div className="mt-2 flex h-24 border-[1.5px] border-brand sm:h-33" aria-hidden>{split.map((s) => <span key={s.l} className={cn("border-s-[1.5px] border-brand first:border-0", s.c)} style={{ width: `${s.r * 100}%` }} />)}</div>
-          <dl className="mt-8 grid gap-x-8 gap-y-6 sm:grid-cols-3">
+          <dl className="mt-8 grid gap-x-8 gap-y-6 sm:grid-cols-2 lg:grid-cols-4">
             {split.map((s) => <div key={s.l} className="flex gap-3"><span aria-hidden className={cn("mt-1 size-6.5 shrink-0 border-[1.5px] border-brand", s.c)} /><div><dt className="text-[1.2rem] font-bold text-brand">{s.l} {p(s.r)}</dt><dd className="mt-1 text-[1.6rem] leading-snug font-bold">{m(s.v)}</dd><dd className="mt-1">{s.d}</dd></div></div>)}
           </dl>
         </div>

@@ -1,6 +1,7 @@
 "use client";
 import { useRef, useState, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight } from "./icons";
+import { HotelMap } from "./hotel-map";
 import { Seal } from "./marks";
 import { ActionForm, Confirm, Countdown, Field, Submit, useT, type Action } from "./client";
 import { Button, Card, Note, cn } from "./ui";
@@ -30,13 +31,15 @@ export function StayDates({ r }: { r: { check_in: string; check_out: string } })
   const { t, lang } = useT();
   return <dl className="facts grid-cols-2 border-b border-line">{[[t("الوصول", "Arrival"), r.check_in, checkInMoment(r.check_in)], [t("المغادرة", "Departure"), r.check_out, new Date(`${r.check_out}T12:00:00+03:00`)]].map(([k, d, at]) => <div key={k as string}><dt className="text-sm text-muted">{k as string}{sep(lang)}{hour(at as Date, lang)}</dt><dd className="font-bold">{day(d as string, lang)}</dd></div>)}</dl>;
 }
+/** `total` is the hotel's own price for the stay; the discount comes off it, and VAT is worked out on what the guest really pays. */
 export function PriceLines({ o, vatBps }: { o: any; vatBps: number }) {
   const { t, lang } = useT();
-  const vat = o.total - Math.round((o.total * 10000) / (10000 + vatBps));
+  const off = o.discount_amount ?? 0, due = o.total - off, vat = due - Math.round((due * 10000) / (10000 + vatBps));
   return (
     <div className="px-5 py-4">
-      <p className="text-muted">{count(o.rooms, "room", lang)} × {count(o.nights, "night", lang)} × {money(o.price_per_night, lang)}</p>
-      <p className="mt-1 flex flex-wrap items-baseline justify-between gap-x-4 font-bold"><span>{t("الإجمالي شامل الضرائب والرسوم", "Total, taxes and fees included")}</span><span className="text-[1.6rem] leading-tight text-brand">{money(o.total, lang)}</span></p>
+      <p className="flex flex-wrap justify-between gap-x-4 text-muted"><span>{count(o.rooms, "room", lang)} × {count(o.nights, "night", lang)} × {money(o.price_per_night, lang)}</span>{off > 0 && <span>{money(o.total, lang)}</span>}</p>
+      {off > 0 && <p className="mt-1 flex flex-wrap justify-between gap-x-4 font-bold text-good"><span>{t("خصم الحجز عبر NuzulLink", "NuzulLink booking discount")}</span><span>{money(-off, lang)}</span></p>}
+      <p className="mt-1 flex flex-wrap items-baseline justify-between gap-x-4 font-bold"><span>{t("الإجمالي شامل الضرائب والرسوم", "Total, taxes and fees included")}</span><span className="text-[1.6rem] leading-tight text-brand">{money(due, lang)}</span></p>
       <p className="mt-1 text-sm text-muted">{t(`منها ضريبة القيمة المضافة ${num(vatBps / 100, lang)}‏٪: ${money(vat, lang)}`, `Includes ${num(vatBps / 100, lang)}% VAT: ${money(vat, lang)}`)}</p>
     </div>
   );
@@ -44,7 +47,7 @@ export function PriceLines({ o, vatBps }: { o: any; vatBps: number }) {
 
 type Req = { host: string; first_name: string; guest_name: string; phone_end: string; check_in: string; check_out: string; nights: number; rooms: number; guests_count: number };
 /** The guest reads one recommendation, then reviews and pays. With `booking` the rooms are already held and only payment is left. */
-export function GuestFlow({ o, r, vatBps, submit, alternative, cancel, booking, test, error }: { o: any; r: Req; vatBps: number; submit: Action; alternative?: Action; cancel?: Action; booking?: { code: string; hold: string } | null; test: boolean; error?: ReactNode }) {
+export function GuestFlow({ o, r, vatBps, submit, alternative, cancel, booking, test, error, back }: { o: any; r: Req; vatBps: number; submit: Action; alternative?: Action; cancel?: Action; /** Returns to the list when the guest has several offers. */ back?: () => void; booking?: { code: string; hold: string } | null; test: boolean; error?: ReactNode }) {
   const { t, lang, n } = useT();
   const [step, setStep] = useState<"offer" | "pay">(booking ? "pay" : "offer");
   const top = useRef<HTMLDivElement>(null);
@@ -72,7 +75,7 @@ export function GuestFlow({ o, r, vatBps, submit, alternative, cancel, booking, 
               : <p className="border-[1.5px] border-line-strong px-5 py-4">{t("تنتقل إلى صفحة بوابة الدفع لإدخال بيانات البطاقة، ولا تحفظها المنصة.", "You enter your card on the payment gateway's page. The platform never stores it.")}</p>}</>}
           <Card className="mt-6"><PriceLines o={o} vatBps={vatBps} /></Card>
           {!booking && <label className="mt-5 flex cursor-pointer items-start gap-3"><input type="checkbox" name="accept" required className="mt-1" /><span>{t("أوافق على ", "I accept the ")}<a href="/terms" target="_blank" className="font-bold text-brand underline underline-offset-4">{t("شروط الحجز", "booking terms")}</a>{t(" وسياسة الإلغاء.", " and the cancellation policy.")}</span></label>}
-          <Submit size="lg" className="mt-5 w-full">{!pays ? t("اطلب تأكيد الغرف", "Ask the hotel to confirm") : test ? <span>{t("تأكيد الدفع التجريبي", "Confirm test payment")}{sep(lang)}{money(o.total, lang)}</span> : <span>{t("الانتقال إلى الدفع", "Go to payment")}{sep(lang)}{money(o.total, lang)}</span>}</Submit>
+          <Submit size="lg" className="mt-5 w-full">{!pays ? t("اطلب تأكيد الغرف", "Ask the hotel to confirm") : test ? <span>{t("تأكيد الدفع التجريبي", "Confirm test payment")}{sep(lang)}{money(o.guest_total, lang)}</span> : <span>{t("الانتقال إلى الدفع", "Go to payment")}{sep(lang)}{money(o.guest_total, lang)}</span>}</Submit>
           <p className="mt-4 text-center text-sm text-muted">{pays ? t("يظهر تأكيد الحجز والإيصال بعد الدفع.", "Your confirmation and receipt appear after payment.") : t("لن تدفع قبل أن يؤكد الفندق توفّر الغرف.", "You pay only after the hotel confirms the rooms.")}</p>
         </ActionForm>
         {cancel && <div className="mt-3 text-center"><Confirm action={cancel} variant="ghost" label={t("إلغاء هذا الحجز", "Cancel this booking")} title={t("هل تريد إلغاء الحجز؟", "Cancel this booking?")} description={t("لم يُدفع شيء بعد. يمكنك العودة إلى العرض أو طلب بديل.", "Nothing has been paid. You can go back to the offer or ask for another.")} confirm={t("نعم، ألغِه", "Yes, cancel it")} /></div>}
@@ -80,8 +83,8 @@ export function GuestFlow({ o, r, vatBps, submit, alternative, cancel, booking, 
     );
   return (
     <div ref={top} className="scroll-mt-4">
-      <h1 className="text-[1.6rem] leading-snug sm:text-[1.9rem]">{r.first_name ? t(`أهلًا ${r.first_name}، هذا ترشيحنا لك`, `Hello ${r.first_name}, our recommendation`) : t("أهلًا بك، هذا ترشيحنا لك", "Hello, our recommendation")}</h1>
-      <p className="mt-1 mb-5 text-muted">{t(`رشّح لك ${r.host} هذه الإقامة بناءً على طلبك.`, `${r.host} recommends this stay for your request.`)}</p>
+      {back ? <div className="mb-5 flex items-baseline justify-between gap-4"><h1 className="text-[1.6rem] sm:text-[1.9rem]">{t("تفاصيل العرض", "The offer")}</h1><button type="button" className="font-bold text-brand underline-offset-4 hover:underline" onClick={back}>{t("كل العروض", "All offers")}</button></div> : <><h1 className="text-[1.6rem] leading-snug sm:text-[1.9rem]">{r.first_name ? t(`أهلًا ${r.first_name}، هذا ترشيحنا لك`, `Hello ${r.first_name}, our recommendation`) : t("أهلًا بك، هذا ترشيحنا لك", "Hello, our recommendation")}</h1>
+      <p className="mt-1 mb-5 text-muted">{t(`رشّح لك ${r.host} هذه الإقامة بناءً على طلبك.`, `${r.host} recommends this stay for your request.`)}</p></>}
       <article className="border-[1.5px] border-line-strong">
         <Gallery photos={o.photos} name={n(o)!} demo={o.is_demo} />
         <div className="flex items-center justify-between gap-4 bg-brand px-5 py-4 text-white"><div><h2 className="text-[1.35rem] text-white">{n(o)}</h2><p>{[count(o.stars, "star", lang), `${n(o, "hood")}${t("، ", ", ")}${n(o, "city")}`, t(`يبعد ${km(o.distance_km, lang)}`, `${km(o.distance_km, lang)} away`)].join(sep(lang))}</p></div><Seal seed={o.hotel_id} name={n(o)!} className="size-18 text-xl text-white" /></div>
@@ -92,8 +95,40 @@ export function GuestFlow({ o, r, vatBps, submit, alternative, cancel, booking, 
         <PriceLines o={o} vatBps={vatBps} />
       </article>
       <Button size="lg" className="mt-6 w-full" onClick={() => go("pay")}>{o.confirmed ? t("متابعة للدفع", "Continue to payment") : t("متابعة", "Continue")}</Button>
-      {alternative && <Confirm action={alternative} size="lg" className="mt-3 w-full" label={t("اطلب بديلًا", "Ask for another hotel")} title={t("طلب فندق بديل", "Ask for another hotel")} description={r.host} confirm={t("إرسال الطلب", "Send")}><p>{t("نخبر الفندق الذي أحالك، ويظهر الترشيح الجديد في هذا الرابط نفسه.", "We tell the hotel that referred you, and the new recommendation appears at this same link.")}</p><textarea name="note" rows={2} maxLength={300} className="field" aria-label={t("ما الذي تفضّله؟", "What would you prefer?")} placeholder={t("ما الذي تفضّله؟ مثل: أقرب إلى العليا", "What would you prefer? For example: closer to Al Olaya")} /></Confirm>}
+      {alternative && <Alternative action={alternative} host={r.host} />}
       <p className="mt-4 text-center text-sm text-muted">{t("راجع تفاصيل حجزك قبل تأكيد الدفع.", "Review your booking before you confirm payment.")}</p>
+    </div>
+  );
+}
+const Alternative = ({ action, host }: { action: Action; host: string }) => {
+  const { t } = useT();
+  return <Confirm action={action} size="lg" className="mt-3 w-full" label={t("اطلب بديلًا", "Ask for another hotel")} title={t("طلب فندق بديل", "Ask for another hotel")} description={host} confirm={t("إرسال الطلب", "Send")}><p>{t("نخبر الفندق الذي أحالك، ويظهر الترشيح الجديد في هذا الرابط نفسه.", "We tell the hotel that referred you, and the new recommendation appears at this same link.")}</p><textarea name="note" rows={2} maxLength={300} className="field" aria-label={t("ما الذي تفضّله؟", "What would you prefer?")} placeholder={t("ما الذي تفضّله؟ مثل: أقرب إلى العليا", "What would you prefer? For example: closer to Al Olaya")} /></Confirm>;
+};
+const ORDER: Record<string, (o: any) => number> = { price: (o) => o.guest_total, distance: (o) => Number(o.distance_km), stars: (o) => -o.stars };
+/** Several offers: the guest compares them, opens one, and books it. Each `submit` is bound to its own offer. */
+export function GuestChoice({ offers, submit, alternative, r, vatBps, test }: { offers: any[]; submit: Record<string, Action>; alternative: Action; r: Req; vatBps: number; test: boolean }) {
+  const { t, lang, n } = useT();
+  const [id, setId] = useState<string | null>(null), [by, setBy] = useState("price");
+  const top = useRef<HTMLDivElement>(null);
+  const open = (x: string | null) => { setId(x); requestAnimationFrame(() => top.current?.scrollIntoView({ block: "start" })); };
+  const o = offers.find((x) => x.id === id);
+  if (o) return <div ref={top} className="scroll-mt-4"><GuestFlow key={o.id} o={o} r={r} vatBps={vatBps} test={test} submit={submit[o.id]} back={() => open(null)} /></div>;
+  const list = [...offers].sort((x, y) => ORDER[by](x) - ORDER[by](y)), cheapest = Math.min(...offers.map((x) => x.guest_total));
+  return (
+    <div ref={top} className="scroll-mt-4">
+      <h1 className="text-[1.6rem] leading-snug sm:text-[1.9rem]">{r.first_name ? t(`أهلًا ${r.first_name}، اختر إقامتك`, `Hello ${r.first_name}, choose your stay`) : t("أهلًا بك، اختر إقامتك", "Hello, choose your stay")}</h1>
+      <p className="mt-1 mb-5 text-muted">{t(`رشّح لك ${r.host} ${offers.length === 2 ? "عرضين" : count(offers.length, "offer", "ar")}. قارن بينها واختر ما يناسبك.`, `${r.host} has ${count(offers.length, "offer", "en")} for you. Compare them and choose one.`)}</p>
+      <div className="mb-5 border-[1.5px] border-line-strong [&>dl]:border-0"><StayDates r={r} /><p className="border-t border-line px-5 py-2.5 text-center font-bold">{[count(r.nights, "night", lang), count(r.rooms, "room", lang), count(r.guests_count, "guest", lang)].join(sep(lang))}</p></div>
+      <div role="group" aria-label={t("ترتيب العروض", "Sort the offers")} className="mb-5 grid grid-cols-3 border-[1.5px] border-line-strong">{([["price", t("الأقل سعرًا", "Lowest price")], ["distance", t("الأقرب", "Nearest")], ["stars", t("الأعلى تصنيفًا", "Top rated")]] as const).map(([k, l]) => <button key={k} type="button" aria-pressed={k === by} onClick={() => setBy(k)} className={cn("min-h-11.5 border-line px-1 text-sm font-bold text-brand -outline-offset-4 not-first:border-s hover:bg-brand-tint sm:text-base", k === by && "bg-brand! text-white")}>{l}</button>)}</div>
+      <ul className="space-y-5">{list.map((x) => (
+        <li key={x.id}><article className="border-[1.5px] border-line-strong">
+          <Gallery photos={x.photos} name={n(x)!} demo={x.is_demo} />
+          <div className="flex items-start justify-between gap-4 px-5 pt-4"><div><h2 className="text-[1.25rem]">{n(x)}</h2><p className="text-muted">{[count(x.stars, "star", lang), n(x, "hood"), t(`يبعد ${km(x.distance_km, lang)}`, `${km(x.distance_km, lang)} away`)].join(sep(lang))}</p></div>{x.guest_total === cheapest && <span className="shrink-0 bg-office px-3 py-1 text-sm font-bold">{t("الأقل سعرًا", "Lowest price")}</span>}</div>
+          <div className="px-5 pt-2 pb-4"><p>{[n(x, "room"), includesText(x, lang)].join(sep(lang))}</p><p className={cn("text-sm", freeUntil(x, r.check_in, lang)?.past === false ? "text-good" : "text-muted")}>{freeUntilText(x, r.check_in, lang)}</p><p className={cn("text-sm font-bold", x.confirmed ? "text-good" : "text-wait")}>{x.confirmed ? t("أكّد الفندق توفّر الغرف", "The hotel confirmed the rooms") : t("يؤكد الفندق توفّر الغرف بعد طلبك", "The hotel confirms the rooms after you ask")}</p></div>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-5 py-4"><p><b className="block text-[1.5rem] leading-tight text-brand">{money(x.guest_total, lang)}</b><span className="text-sm text-muted">{x.discount_amount > 0 ? <span className="font-bold text-good">{t(`بعد خصم ${money(x.discount_amount, lang)}`, `After ${money(x.discount_amount, lang)} off`)}</span> : t("شامل الضرائب والرسوم", "Taxes and fees included")}</span></p><Button onClick={() => open(x.id)}>{t("اختيار العرض", "Choose this offer")}</Button></div>
+        </article></li>))}</ul>
+      <div className="mt-6"><HotelMap title={t("مواقع الفنادق", "Where the hotels are")} filters={false} height={300} spots={offers.map((x) => ({ id: x.id, lat: x.lat, lng: x.lng, name: n(x)!, hood: n(x, "hood")!, stars: x.stars, km: Number(x.distance_km), photo: x.photos[0], price: x.guest_total, whole: true }))} /></div>
+      <Alternative action={alternative} host={r.host} />
     </div>
   );
 }

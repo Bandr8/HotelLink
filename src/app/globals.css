@@ -145,7 +145,22 @@
 .leaflet-bar a, .leaflet-bar { border-radius: 0 !important; border-color: var(--color-brand) !important; color: var(--color-brand) !important; }
 .leaflet-tile-pane { filter: grayscale(1) contrast(0.92) sepia(0.35) hue-rotate(190deg) saturate(1.7); }
 .leaflet-tooltip { border: 1.5px solid var(--color-brand); border-radius: 0; box-shadow: none; color: var(--color-brand); font-size: 0.95rem; }
-.pin { @apply flex items-center justify-center border-2 border-white text-sm font-bold text-white; }
+.pin { @apply flex size-[26px] items-center justify-center border-2 border-white text-sm font-bold text-white; background: var(--pin); }
+.pin-brand { --pin: var(--color-brand); } .pin-good { --pin: var(--color-good); } .pin-muted { --pin: #5d6b9b; } .pin-gold { --pin: var(--color-serial); }
+/* A price on the map, with a point that touches the hotel's own position. */
+.pin.pill { @apply absolute h-8 w-max max-w-44 px-2.5; transform: translate(-50%, calc(-100% - 7px)); }
+.pin.pill::after { content: ""; position: absolute; top: 100%; left: calc(50% - 6px); border: 6px solid transparent; border-top-color: var(--pin); border-bottom: 0; }
+.pin.pill[data-side="bottom"] { transform: translate(-50%, 7px); }
+.pin.pill[data-side="bottom"]::after { top: auto; bottom: 100%; border: 6px solid transparent; border-bottom-color: var(--pin); border-top: 0; }
+.pin.pill[data-side="right"] { transform: translate(7px, -50%); }
+.pin.pill[data-side="right"]::after { top: calc(50% - 6px); left: -8px; border: 6px solid transparent; border-right-color: var(--pin); border-left: 0; }
+.pin.pill[data-side="left"] { transform: translate(calc(-100% - 7px), -50%); }
+.pin.pill[data-side="left"]::after { top: calc(50% - 6px); left: auto; right: -8px; border: 6px solid transparent; border-left-color: var(--pin); border-right: 0; }
+.leaflet-marker-icon:hover { z-index: 1200 !important; }
+.pin.is-on { @apply border-brand; background: #fff; color: var(--color-brand); outline: 3px solid color-mix(in srgb, var(--color-brand) 30%, transparent); }
+.pin.is-on { --pin: var(--color-brand); }
+.leaflet-marker-icon:focus-visible { outline: none; }
+.leaflet-marker-icon:focus-visible .pin { outline: 3px solid var(--color-serial); outline-offset: 2px; }
 
 @keyframes appear { from { opacity: 0; transform: translateY(8px); } }
 @keyframes shimmer { 50% { opacity: 0.45; } }

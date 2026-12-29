@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { guestAlternative, guestCancelAction, guestPay, guestSelect } from "@/app/actions";
 import { AutoRefresh, Confirm } from "@/components/client";
 import { DemoDesk } from "@/components/demo-desk";
-import { GuestFlow } from "@/components/guest-flow";
+import { GuestChoice, GuestFlow } from "@/components/guest-flow";
 import { Card, Empty, Note } from "@/components/ui";
 import { getSettings } from "@/server/core";
 import { guestView } from "@/server/guest";
@@ -20,7 +20,7 @@ export default async function GuestPage({ params, searchParams }: { params: Prom
   const s = await getSettings(d);
   const test = getProvider().mode === "test", host = n(r, "host")!, req = { ...r, host } as any;
   const live = b && ["awaiting_payment", "pending_availability"].includes(b.status) ? b : null;
-  const offer = v.offers.find((o) => o.status === "active");
+  const offers = v.offers.filter((o) => o.status === "active"), offer = offers[0];
   const reasons: Record<string, string> = { card_declined: t("رفض البنك البطاقة.", "The bank declined the card."), insufficient_funds: t("الرصيد غير كافٍ.", "Insufficient funds.") };
   const call = <a className="font-bold text-brand underline underline-offset-4" href={`tel:${r.host_phone}`}><bdi dir="ltr">{r.host_phone}</bdi></a>;
   return (
@@ -31,6 +31,8 @@ export default async function GuestPage({ params, searchParams }: { params: Prom
       ) : live && v.chosen ? (
         <Card><AutoRefresh seconds={10} /><Empty title={t("ننتظر تأكيد الفندق", "Waiting for the hotel to confirm")}>{t(`أرسلنا طلبك إلى ${n(v.chosen)}. اترك الصفحة مفتوحة أو عد إلى الرابط نفسه لاحقًا. لن تدفع قبل التأكيد.`, `Your request went to ${n(v.chosen)}. Keep this page open or come back to the same link later. You pay only after they confirm.`)}</Empty>
           <div className="border-t border-line px-5 py-3"><Confirm action={guestCancelAction.bind(null, token, live.id)} variant="ghost" label={t("إلغاء هذا الحجز", "Cancel this booking")} title={t("هل تريد إلغاء الحجز؟", "Cancel this booking?")} description={t("لم يُدفع شيء بعد.", "Nothing has been paid.")} confirm={t("نعم، ألغِه", "Yes, cancel it")} /></div></Card>
+      ) : offers.length > 1 ? (
+        <GuestChoice offers={offers} r={req} vatBps={s.vat_rate_bps} test={test} submit={Object.fromEntries(offers.map((o) => [o.id, guestSelect.bind(null, token, o.id)]))} alternative={guestAlternative.bind(null, token)} />
       ) : offer ? (
         <GuestFlow key={offer.id} o={offer} r={req} vatBps={s.vat_rate_bps} test={test} submit={guestSelect.bind(null, token, offer.id)} alternative={guestAlternative.bind(null, token)} />
       ) : r.alternative_requested_at && v.link.ok ? (

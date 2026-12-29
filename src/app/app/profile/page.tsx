@@ -1,6 +1,7 @@
 import { photoAction, photoDelete, profileAction, roomAction, roomToggle } from "@/app/actions";
 import { ActButton, ActionForm, Chips, Confirm, Field, Select, Submit } from "@/components/client";
 import { PhotoUpload } from "@/components/photo-upload";
+import { LockedNote } from "@/components/locked";
 import { LocationFields } from "@/components/register-form";
 import { Badge, Card, CardHead, Facts, Note, PageHead, Status } from "@/components/ui";
 import { count, money, sep } from "@/core/format";
@@ -19,6 +20,7 @@ export default async function Profile() {
   return (
     <>
       <PageHead title={<span className="flex items-center gap-3">{logo && <img src={src(logo)} alt="" className="size-11 object-cover" />}{t("ملف الفندق", "Hotel profile")}<Status of="hotel" value={h.status} lang={lang} /></span>} hint={t("هذا ما يراه الشركاء والضيوف. بيانات الممثل والسجل التجاري لا تظهر لهم.", "What partners and guests see. The representative's details and registration are not shown to them.")} />
+      <LockedNote />
       <div className="space-y-5">
         <Card><CardHead title={t("الصور والشعار", "Photos and logo")} hint={t("الصورة الأولى تظهر للضيف في صفحة الحجز.", "The guest sees the first photo on the booking page.")}>{edit && <><PhotoUpload action={photoAction.bind(null, "logo")} label={logo ? t("تغيير الشعار", "Change logo") : t("إضافة الشعار", "Add logo")} /><PhotoUpload action={photoAction.bind(null, "photo")} label={t("إضافة صورة", "Add photo")} /></>}</CardHead>
           {gallery.length ? <ul className="grid grid-cols-2 gap-3 p-5 sm:grid-cols-4">{gallery.map((p) => <li key={p.id} className="relative"><img src={src(p)} alt="" className="aspect-[3/2] w-full object-cover" />{edit && <span className="absolute end-1.5 top-1.5"><Confirm action={photoDelete.bind(null, p.id)} label={t("حذف", "Delete")} title={t("حذف الصورة؟", "Delete this photo?")} danger confirm={t("حذف", "Delete")} /></span>}</li>)}</ul> : <p className="p-5 text-sm text-muted">{t("أضف صورًا حقيقية للواجهة والغرف، فالضيف يختار منها.", "Add real photos of the building and rooms. Guests choose by them.")}</p>}</Card>

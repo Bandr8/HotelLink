@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Database } from "@/server/db";
 import { act, admin, befriend, freshDb, hotel, offer, pay, pick, PW, request, row, toConfirmed, toShared, type TestHotel } from "./helpers";
-import { addRecipients, cancelReferral, declineIncoming, getIncoming, getReferral, previewMatches, referralOffers, saveReferral } from "@/server/referrals";
+import { addRecipients, cancelReferral, declineIncoming, getIncoming, getReferral, markOffersSeen, previewMatches, referralOffers, saveReferral } from "@/server/referrals";
 import { submitOffer, withdrawOffer } from "@/server/offers";
 import { linkFromToken, requestAlternative, revokeLink, shareWithGuest } from "@/server/links";
 import { adminCancel, checkInBooking, completeBooking, confirmBooking, guestCancel, hotelCancel, retryRefund, runRefund, selectOffer, settlePayment, startPayment, sweep } from "@/server/bookings";
@@ -51,10 +51,10 @@ describe("the 16-step business journey", () => {
     expect(await commission(b)).toBeUndefined();
     expect((await pay(d, token, b)).result).toBe("succeeded");
     const bk = await row(d, "bookings", b);
-    expect(bk).toMatchObject({ status: "confirmed", referral_id: r.id, total: 288000, vat_amount: 37565 });
+    expect(bk).toMatchObject({ status: "confirmed", referral_id: r.id, total: 273600, discount_amount: 14400, vat_amount: 35687 });
     expect((await row(d, "referral_requests", r.id)).status).toBe("booked");
-    // Network default terms: 6% + 4%
-    expect(await commission(b)).toMatchObject({ status: "pending", commission_amount: 17280, platform_fee: 11520, receiving_net: 259200 });
+    // Network default terms: 6% to the referrer, 4% to the platform and 5% off for the guest, all on the offered price
+    expect(await commission(b)).toMatchObject({ status: "pending", commission_amount: 17280, platform_fee: 11520, receiving_net: 244800 });
     await expect(checkInBooking(d, B.actor, b)).rejects.toThrow(/too_early/);
     await d.query("update bookings set check_in=$2, check_out=$3 where id=$1", [b, addDays(today(), -1), addDays(today(), 1)]);
     await expect(completeBooking(d, B.actor, b)).rejects.toThrow(/not_checked_in/);
@@ -109,6 +109,31 @@ describe("availability and offers", () => {
     expect((await row(d, "hotel_offers", ob)).status).toBe("rejected");
     expect((await d.one("select released_at from availability_confirmations where id=(select availability_id from hotel_offers where id=$1)", [ob])).released_at).not.toBeNull();
     await expect(selectOffer(d, token, pick(ob))).rejects.toThrow(/not_bookable/);
+  });
+  it("gives no discount on a price above the hotel's registered one", async () => {
+    const N = await hotel(d, "pricey"); await befriend(d, A, N);
+    const r = await saveReferral(d, A.actor, request({ match_mode: "manual", recipients: [N.id] }));
+    const o = await submitOffer(d, N.actor, r.id, offer(N.room, { price_per_night: 500 }));
+    expect(await row(d, "hotel_offers", o)).toMatchObject({ total: 300000, discount_amount: 0, guest_total: 300000, list_price: 48000 });
+    await submitOffer(d, N.actor, r.id, offer(N.room), o);
+    expect(await row(d, "hotel_offers", o)).toMatchObject({ total: 288000, discount_amount: 14400, guest_total: 273600 });
+  });
+  it("marks an offer as seen by the desk, and as new again after the hotel changes it", async () => {
+    const r = await saveReferral(d, A.actor, request());
+    const o = await submitOffer(d, B.actor, r.id, offer(B.room));
+    expect((await row(d, "hotel_offers", o)).seen_at).toBeNull();
+    await markOffersSeen(d, r.id);
+    expect((await row(d, "hotel_offers", o)).seen_at).not.toBeNull();
+    await submitOffer(d, B.actor, r.id, offer(B.room, { price_per_night: 470 }), o);
+    expect((await row(d, "hotel_offers", o)).seen_at).toBeNull();
+  });
+  it("lets the guest choose among the offers sent, and only those", async () => {
+    const r = await saveReferral(d, A.actor, request());
+    const ob = await submitOffer(d, B.actor, r.id, offer(B.room)), oc = await submitOffer(d, C.actor, r.id, offer(C.room, { price_per_night: 450 }));
+    const token = await shareWithGuest(d, A.actor, r.id, [ob]);
+    await expect(selectOffer(d, token, pick(oc))).rejects.toThrow();
+    const both = await shareWithGuest(d, A.actor, r.id, [ob, oc]);
+    expect(await selectOffer(d, both, pick(oc))).toBeTruthy();
   });
   it("lets the hotel edit until the guest chooses", async () => {
     const s = await toShared(d, A, B);

@@ -22,7 +22,7 @@ export default async function Confirmation({ params }: { params: Promise<{ token
   const { booking: b, r, stay, chosen: o } = v;
   if (!b || !v.paid || !stay) redirect(`/b/${token}`);
   const off = ["cancelled", "refunded"].includes(b.status), waiting = b.status === "paid", test = b.pay_mode === "test";
-  const back = o ? refundDue(o as any, checkInMoment(b.check_in), new Date()) : 0;
+  const back = o ? refundDue(o as any, b.total, checkInMoment(b.check_in), new Date()) : 0;
   // The desk scans this to open the booking in its own account. It shows nothing to anyone who is not signed in there.
   const qr = !off && !waiting ? await QR.toDataURL(`${await origin()}/app/bookings/${b.id}`, { margin: 2, width: 300, color: { dark: "#101931" } }) : null;
   return (
@@ -39,7 +39,7 @@ export default async function Confirmation({ params }: { params: Promise<{ token
         <StayDates r={{ check_in: b.check_in, check_out: b.check_out }} />
         <dl><Row k={t("الضيف", "Guest")}>{b.guest_name}</Row><Row k={t("الإقامة", "The stay")}>{[count(b.rooms, "room", lang), o && n(o, "room"), count(r.nights, "night", lang)].filter(Boolean).join(sep(lang))}</Row><Row k={t("عدد الضيوف", "Guests")}>{count(r.guests_count, "guest", lang)}</Row>{o && <Row k={t("يشمل الحجز", "Includes")}>{includesText(o as any, lang)}</Row>}{b.confirmation_ref && <Row k={t("رقم التأكيد لدى الفندق", "Hotel's confirmation number")}><bdi dir="ltr">{b.confirmation_ref}</bdi></Row>}</dl>
         {o && !off && <p className={cn("px-5 py-3.5", freeUntil(o as any, b.check_in, lang)?.past === false ? "text-good" : "text-muted")}>{freeUntilText(o as any, b.check_in, lang)}</p>}
-        <p className="flex items-baseline justify-between gap-4 border-t-2 border-dashed border-line px-5 py-4 font-bold text-brand"><span className="text-[1.1rem]">{t("إجمالي الحجز", "Booking total")}</span><span className="text-[1.6rem]">{money(b.total, lang)}</span></p>
+        <p className="flex items-baseline justify-between gap-4 border-t-2 border-dashed border-line px-5 py-4 font-bold text-brand"><span className="shrink-0 text-[1.1rem]">{t("إجمالي الحجز", "Booking total")}</span><span className="text-end text-[1.6rem] leading-tight">{money(b.total, lang)}{b.discount_amount > 0 && <span className="block text-sm font-normal text-good">{t(`وفّرت ${money(b.discount_amount, lang)} بالحجز عبر NuzulLink`, `You saved ${money(b.discount_amount, lang)} by booking through NuzulLink`)}</span>}</span></p>
       </article>
       <div className="no-print mt-6 grid grid-cols-2 gap-3">
         <LinkButton size="lg" className="col-span-2" href={`/b/${token}/receipt`}>{t("إيصال الدفع", "Payment receipt")}</LinkButton>

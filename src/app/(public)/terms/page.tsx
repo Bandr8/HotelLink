@@ -4,7 +4,7 @@ export default async function Page() {
   const { t } = await getT();
   const items: [string, string][] = [
     [t("دور المنصة", "Our role"), t("NuzulLink وسيط تقني بين الفنادق. الإقامة يقدمها الفندق الذي تختاره، وهو المسؤول عنها.", "NuzulLink is a technical intermediary between hotels. The stay is provided by the hotel you choose, which is responsible for it.")],
-    [t("السعر", "Price"), t("المبلغ المعروض نهائي ويشمل ضريبة القيمة المضافة، ويظهر تفصيله قبل الدفع.", "The amount shown is final and includes VAT, itemised before you pay.")],
+    [t("السعر", "Price"), t("المبلغ المعروض نهائي ويشمل ضريبة القيمة المضافة، ويظهر تفصيله والخصم إن وُجد قبل الدفع.", "The amount shown is final and includes VAT. The breakdown, with any discount, appears before you pay.")],
     [t("التوفر", "Availability"), t("العرض المؤكد محجوز حتى وقت انتهائه. والعرض غير المؤكد لا يُدفع قبل أن يؤكده الفندق.", "A confirmed offer is held until it expires. An unconfirmed offer cannot be paid until the hotel confirms it.")],
     [t("الإلغاء والاسترداد", "Cancellation and refunds"), t("تطبق سياسة العرض الذي وافقت عليه. وإذا اعتذر الفندق يُسترد المبلغ كاملًا.", "The policy of the offer you accepted applies. If the hotel cancels, you get a full refund.")],
   ];

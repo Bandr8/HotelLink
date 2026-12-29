@@ -55,15 +55,15 @@ export async function selectOffer(d: Database, token: string, raw: unknown) {
     const hold = new Date(ready ? Math.min(Date.now() + s.payment_window_minutes * 60_000, Date.parse(o.expires_at)) : Date.now() + PENDING_HOURS * 36e5);
     const status = ready ? "awaiting_payment" : "pending_availability";
     const b = await q.one(
-      `insert into bookings(code,referral_id,offer_id,referring_hotel_id,receiving_hotel_id,guest_name,guest_phone,guest_email,guest_note,rooms,room_type_id,check_in,check_out,total,vat_rate_bps,vat_amount,status,hold_expires_at,terms_accepted_at,terms_version)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,now(),$19) returning id, code`,
-      [makeCode("BK"), r.id, o.id, r.hotel_id, o.hotel_id, v.name, v.phone || (await q.one("select phone from guests where id=$1", [r.guest_id])).phone, v.email || null, v.note, o.rooms, o.room_type_id, r.check_in, r.check_out, o.total, s.vat_rate_bps, vatIncluded(o.total, s.vat_rate_bps), status, hold.toISOString(), s.terms_version]);
+      `insert into bookings(code,referral_id,offer_id,referring_hotel_id,receiving_hotel_id,guest_name,guest_phone,guest_email,guest_note,rooms,room_type_id,check_in,check_out,total,vat_rate_bps,vat_amount,status,hold_expires_at,terms_accepted_at,terms_version,discount_amount)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,now(),$19,$20) returning id, code`,
+      [makeCode("BK"), r.id, o.id, r.hotel_id, o.hotel_id, v.name, v.phone || (await q.one("select phone from guests where id=$1", [r.guest_id])).phone, v.email || null, v.note, o.rooms, o.room_type_id, r.check_in, r.check_out, o.guest_total, s.vat_rate_bps, vatIncluded(o.guest_total, s.vat_rate_bps), status, hold.toISOString(), s.terms_version, o.discount_amount]);
     await q.query("update hotel_offers set status='accepted', updated_at=now() where id=$1", [o.id]);
     await q.query("update guests set name=$2 where id=$1 and name=''", [r.guest_id, v.name]);
     if (ready) await setAvailability(q, o.id, new Date(hold.getTime() + GRACE_MS).toISOString());
     await event(q, b.id, status);
     await notify(q, o.hotel_id, ready ? "offer_selected" : "offer_needs_confirmation", { code: b.code }, `/app/bookings/${b.id}`, "booking.view");
-    await audit(q, GUEST(v.name), "booking.created", "booking", b.id, { code: b.code, referral: r.code, total: o.total });
+    await audit(q, GUEST(v.name), "booking.created", "booking", b.id, { code: b.code, referral: r.code, total: o.guest_total, discount: o.discount_amount });
     return b.id as string;
   });
 }
@@ -191,7 +191,7 @@ async function confirmTx(q: Db, b: any, userId: string | null) {
 
 async function createCommission(q: Db, b: any) {
   const o = await q.one("select * from hotel_offers where id=$1", [b.offer_id]);
-  const s = splitBooking(o.terms, b.total, o.rooms, o.nights, b.vat_rate_bps);
+  const s = splitBooking(o.terms, b.total + b.discount_amount, o.rooms, o.nights, b.vat_rate_bps, b.discount_amount);
   const at = o.terms.eligible_on === "payment" ? new Date(Date.now() + o.terms.eligibility_days * 864e5).toISOString() : null;
   await q.query(
     `insert into commissions(code,booking_id,referral_id,referring_hotel_id,receiving_hotel_id,agreement_id,terms,booking_amount,commission_amount,platform_fee,receiving_net,eligible_at)
@@ -226,7 +226,7 @@ async function cancelTx(q: Db, b: any, by: By, kind: CancelKind, reason: string,
   const done = b.status === "completed";
   if (!LIVE_PAID.includes(b.status) && !(done && kind === "platform")) fail("bad_state", "لا يمكن إلغاء هذا الحجز.", "This booking cannot be cancelled.");
   const o = await q.one("select * from hotel_offers where id=$1", [b.offer_id]);
-  const amount = forceAmount ?? (kind === "hotel_fault" || kind === "platform" ? b.total : refundDue(o, checkInMoment(b.check_in), new Date()));
+  const amount = forceAmount ?? (kind === "hotel_fault" || kind === "platform" ? b.total : refundDue(o, b.total, checkInMoment(b.check_in), new Date()));
   await q.query("update bookings set status='cancelled', cancelled_at=now(), cancelled_by=$2, cancel_reason=$3, updated_at=now() where id=$1", [b.id, by.type === "guest" ? "guest" : by.name, reason || kind]);
   await event(q, b.id, "cancelled", kind);
   await release(q, b.offer_id);

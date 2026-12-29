@@ -45,7 +45,7 @@ export function CardHead({ title, hint, children, paper }: { title: ReactNode; h
 export function PageHead({ title, hint, children, crumb, paper }: { title: ReactNode; hint?: ReactNode; children?: ReactNode; crumb?: (string | [string, string])[]; /** Overrides the section's paper, for a page that belongs to the other side of the referral. */ paper?: "refer" | "host" }) {
   return (
     <header data-paper={paper} className="@container bleed relative mb-8 pt-3 pb-5">
-      {!children && <Ring className="absolute -end-6 top-full size-[21.5rem] -translate-y-1/2 text-brand opacity-30 @max-6xl:-end-52 @max-5xl:-end-[23rem] max-lg:hidden" />}
+      {!children && <Ring className="absolute -end-6 top-full size-[21.5rem] -translate-y-1/2 text-brand opacity-30 @max-6xl:hidden" />}
       {crumb && <nav className="relative mb-2 flex flex-wrap items-center gap-x-3 text-[0.98rem] font-bold text-brand">{crumb.map((c, i) => <span key={i} className="flex items-center gap-x-3">{i > 0 && <span aria-hidden>/</span>}{typeof c === "string" ? <span>{c}</span> : <Link href={c[0]} className="py-1 underline-offset-[5px] hover:underline">{c[1]}</Link>}</span>)}</nav>}
       <div className="relative flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
         <div className="max-w-3xl"><h1 className="text-[1.75rem] sm:text-[2.2rem]">{title}</h1>{hint && <p className="mt-0.5 text-[1.05rem] text-ink">{hint}</p>}</div>
@@ -90,7 +90,7 @@ export function Stat({ label, value, hint, gold, side }: { label: string; value:
     <div className={cn("bg-surface px-5 pt-3.5 pb-4", side && { refer: "bg-refer", host: "bg-host", office: "bg-office" }[side], gold && !side && "bg-office")}>
       <dt className="text-sm leading-snug text-brand">{label}</dt>
       <dd className="mt-1.5 font-display text-[1.3rem] leading-tight font-bold sm:text-[1.7rem]">{value}</dd>
-      {hint && <dd className={cn("mt-0.5 text-xs", gold || side ? "text-ink" : "text-muted")}>{hint}</dd>}
+      {hint ? <dd className={cn("mt-0.5 text-xs", gold || side ? "text-ink" : "text-muted")}>{hint}</dd> : null}
     </div>
   );
 }
@@ -127,7 +127,7 @@ export function Pager({ page, more, href, lang }: { page: number; more: boolean;
     </nav>
   );
 }
-/** The mark, used as a layout: one hotel on each half, held together between the tear notches. */
+/** The voucher as a layout: one hotel on each half, held together between the tear notches. */
 export function Pair({ from, to, lang, children }: { from: { id: string; name: string }; to: { id: string; name: string }; lang: Lang; children?: ReactNode }) {
   const side = (h: { id: string; name: string }, label: string, c: string) => <div className={cn("flex min-w-0 flex-1 items-center gap-3 px-4 py-4 sm:gap-4 sm:px-7", c)}><Seal seed={h.id} name={h.name} className="size-12 sm:size-16" /><div className="min-w-0"><p className="text-xs font-medium text-brand">{label}</p><p className="font-display text-lg leading-snug font-bold sm:text-2xl">{h.name}</p></div></div>;
   return <div className="notched flex max-sm:flex-col sm:[--r:15px] max-sm:[--r:0px]">{side(from, lang === "ar" ? "الفندق المحيل" : "Referring hotel", "bg-refer")}{side(to, lang === "ar" ? "الفندق المستضيف" : "Hosting hotel", "bg-host sm:justify-end")}{children}</div>;

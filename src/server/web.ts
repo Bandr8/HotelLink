@@ -1,12 +1,15 @@
 import "server-only";
 import { cookies, headers } from "next/headers";
 import { notFound as next404, redirect } from "next/navigation";
+import { after } from "next/server";
 import { cache } from "react";
 import { db, type Database } from "./db";
 import { actorFromToken } from "./auth";
 import { AppError, can, type Actor, type HotelActor } from "./core";
 import { flushEmails } from "./notify";
 import { sweep } from "./bookings";
+import { dailyReset } from "./demo";
+import { LOCKED } from "./lock";
 import type { Lang } from "@/core/format";
 
 export const COOKIE = "hl_session";
@@ -26,7 +29,7 @@ export async function origin() {
   return `${h.get("x-forwarded-proto") ?? "http"}://${h.get("host")}`;
 }
 
-const g = globalThis as unknown as { __sweepAt?: number };
+const g = globalThis as unknown as { __sweepAt?: number; __freshAt?: number };
 /** Time-based housekeeping rides on normal traffic at most every 20 seconds; /api/cron covers quiet periods. */
 export async function getDb(): Promise<Database> {
   const d = await db();
@@ -34,6 +37,11 @@ export async function getDb(): Promise<Database> {
     g.__sweepAt = Date.now();
     await sweep(d).catch((e) => console.error("sweep", e));
     void flushEmails(d).catch((e) => console.error("mail", e));
+  }
+  // The nightly job normally does this. If it was missed, the first visit of the day does, once its page has been sent.
+  if (LOCKED() && Date.now() - (g.__freshAt ?? 0) > 600_000) {
+    g.__freshAt = Date.now();
+    after(() => dailyReset(d).catch((e) => console.error("demo reset", e)));
   }
   return d;
 }

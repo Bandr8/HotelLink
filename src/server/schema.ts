@@ -349,4 +349,19 @@ alter table referral_requests add column alternative_requested_at timestamptz, a
 alter table hotel_offers add column passed_at timestamptz;
 `,
   },
+  {
+    // The guest's discount is part of the agreement and snapshotted on every offer. seen_at is when the referring hotel first opened an offer.
+    id: "003_guest_discount",
+    sql: /* sql */ `
+alter table commission_agreements add column discount_kind text not null default 'percentage' check (discount_kind in ('percentage','fixed_booking','fixed_room_night')),
+  add column discount_value bigint not null default 0 check (discount_value >= 0);
+alter table commission_agreements add check (discount_kind <> 'percentage' or discount_value <= 10000);
+alter table hotel_offers add column list_price bigint, add column discount_amount bigint not null default 0 check (discount_amount >= 0), add column seen_at timestamptz;
+alter table hotel_offers add column guest_total bigint generated always as (total - discount_amount) stored;
+alter table hotel_offers add check (commission_amount + platform_fee + discount_amount <= total and discount_amount < total);
+comment on column hotel_offers.list_price is 'the hotel''s registered room price per night when the offer was made; a discount applies only at or below it';
+alter table bookings add column discount_amount bigint not null default 0 check (discount_amount >= 0);
+comment on column bookings.total is 'what the guest pays, after discount_amount';
+`,
+  },
 ];

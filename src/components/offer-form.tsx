@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { ActionForm, Chips, Field, Select, Stepper, Submit, useT, type Action } from "./client";
 import { Badge, Card, CardHead, Note, cn } from "./ui";
-import { splitBooking, type Terms } from "@/core/commission";
+import { guestDiscount, splitBooking, type Terms } from "@/core/commission";
 import { count, day, forNights, money, rate, sep } from "@/core/format";
 import { AMENITIES, BREAKFAST } from "@/core/labels";
 import { freeUntil, freeUntilText } from "@/core/policy";
@@ -16,9 +16,10 @@ export function OfferForm({ action, rooms, r, terms, vatBps, hours, amenities, o
   const first = rooms.find((x) => x.id === offer?.room_type_id) ?? rooms.find(fits) ?? rooms[0];
   const [room, setRoom] = useState(first?.id), [price, setPrice] = useState<number | "">((offer?.price_per_night ?? first?.base_price ?? 0) / 100), [mode, setMode] = useState(offer?.mode ?? "held");
   const [policy, setPolicy] = useState(offer?.cancel_policy ?? "free_until"), [free, setFree] = useState<number>(offer?.free_cancel_hours ?? 24), [late, setLate] = useState(offer?.late_cancel_penalty ?? "first_night");
-  const now = rooms.find((x) => x.id === room), total = Math.round((+price || 0) * 100) * r.rooms * r.nights;
+  const now = rooms.find((x) => x.id === room), each = Math.round((+price || 0) * 100), total = each * r.rooms * r.nights;
+  const list = now?.base_price ?? 0, off = guestDiscount(terms, each, list, r.rooms, r.nights);
   let split: ReturnType<typeof splitBooking> | null = null;
-  try { split = total > 0 ? splitBooking(terms, total, r.rooms, r.nights, vatBps) : null; } catch { split = null; }
+  try { split = total > 0 ? splitBooking(terms, total, r.rooms, r.nights, vatBps, off) : null; } catch { split = null; }
   const line = "flex items-baseline justify-between gap-4 px-5 sm:px-6";
   return (
     <ActionForm action={action} className="grid items-start gap-5.5 lg:grid-cols-[1fr_22rem] xl:grid-cols-[1fr_25.4rem]">
@@ -47,8 +48,10 @@ export function OfferForm({ action, rooms, r, terms, vatBps, hours, amenities, o
         {!rooms.some(fits) && <Note tone="bad">{t("لا يوجد نوع غرف يكفي هذا الطلب. يمكنك الاعتذار ليبحث الفندق عن غيرك.", "No room type can cover this request. You can decline so the hotel looks elsewhere.")}</Note>}
       </div>
       <Card className="lg:sticky lg:top-6"><CardHead title={t("ملخص العرض", "Summary")}><Badge className="bg-brand-tint text-brand">{t("لفندقك فقط", "Only you see this")}</Badge></CardHead>
-        {split ? <dl aria-live="polite"><div className="px-5 pt-5 text-sm text-muted sm:px-6">{count(r.rooms, "room", lang)} × {count(r.nights, "night", lang)} × {money(Math.round(+price * 100), lang)}</div>
-          <div className={cn(line, "pt-1 pb-5 font-bold text-brand")}><dt>{t("إجمالي العرض", "Offer total")}</dt><dd className="text-[1.3rem]">{money(total, lang)}</dd></div>
+        {split ? <dl aria-live="polite"><div className="px-5 pt-5 text-sm text-muted sm:px-6">{count(r.rooms, "room", lang)} × {count(r.nights, "night", lang)} × {money(each, lang)}</div>
+          <div className={cn(line, "pt-1 pb-4 font-bold text-brand")}><dt>{t("إجمالي العرض", "Offer total")}</dt><dd className="text-[1.3rem]">{money(total, lang)}</dd></div>
+          {off > 0 ? <div className="border-t border-line bg-good-tint/60 py-3.5"><div className={line}><dt>{t("خصم الضيف", "Guest discount")} ({rate(terms.discount_kind, terms.discount_value, lang)})</dt><dd className="font-bold text-good">{money(-off, lang)}</dd></div><div className={cn(line, "font-bold")}><dt>{t("يدفع الضيف", "The guest pays")}</dt><dd>{money(total - off, lang)}</dd></div></div>
+            : terms.discount_value > 0 && <p className="border-t border-line bg-wait-tint px-5 py-3 text-sm sm:px-6">{t(`سعرك أعلى من السعر المسجل لهذه الغرفة (${money(list, lang)})، فلا يُعرض للضيف خصم على سعر مرفوع.`, `Your price is above this room's registered price (${money(list, lang)}), so no discount is shown on a raised price.`)}</p>}
           <div className={cn(line, "border-t border-line pt-4 pb-2")}><dt>{t("عمولة الإحالة", "Referral commission")} ({rate(terms.commission_kind, terms.commission_value, lang)})</dt><dd className="font-bold">{money(split.commission, lang)}</dd></div>
           <div className={cn(line, "pb-4")}><dt>{t("رسوم المنصة", "Platform fee")} ({rate(terms.fee_kind, terms.fee_value, lang)})</dt><dd className="font-bold">{money(split.fee, lang)}</dd></div>
           <div className={cn(line, "items-center bg-host py-4 font-bold text-brand")}><dt className="text-[1.1rem]">{t("صافي الفندق", "Your hotel keeps")}</dt><dd className="text-[1.6rem]">{money(split.net, lang)}</dd></div></dl>

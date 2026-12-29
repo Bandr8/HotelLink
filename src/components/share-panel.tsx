@@ -2,9 +2,10 @@
 import { Chat, External } from "./icons";
 import { CopyButton, useT } from "./client";
 import { Button } from "./ui";
-export function SharePanel({ url, qr, phone, guest, from, hotel }: { url: string; qr: string; phone: string; guest: string; from: string; hotel: string }) {
+import { count } from "@/core/format";
+export function SharePanel({ url, qr, phone, guest, from, hotel, offers = 1 }: { url: string; qr: string; phone: string; guest: string; from: string; hotel: string; offers?: number }) {
   const { t } = useT();
-  const text = t(`أهلًا${guest ? ` ${guest}` : ""}، رشّح لك ${from} إقامة في ${hotel}. راجع التفاصيل وأكّد الحجز وادفع من الرابط: ${url}`, `Hello${guest ? ` ${guest}` : ""}, ${from} recommends a stay at ${hotel}. Review it, book and pay from this link: ${url}`);
+  const text = offers > 1 ? t(`أهلًا${guest ? ` ${guest}` : ""}، رشّح لك ${from} ${offers === 2 ? "عرضين" : count(offers, "offer", "ar")} لإقامتك. قارن بينها، واختر ما يناسبك، ثم أكّد الحجز وادفع من الرابط: ${url}`, `Hello${guest ? ` ${guest}` : ""}, ${from} has ${count(offers, "offer", "en")} for your stay. Compare them, choose one, then book and pay from this link: ${url}`) : t(`أهلًا${guest ? ` ${guest}` : ""}، رشّح لك ${from} إقامة في ${hotel}. راجع التفاصيل وأكّد الحجز وادفع من الرابط: ${url}`, `Hello${guest ? ` ${guest}` : ""}, ${from} recommends a stay at ${hotel}. Review it, book and pay from this link: ${url}`);
   return (
     <div className="grid gap-6 px-5 py-5 sm:grid-cols-[1fr_auto] sm:px-6">
       <div className="min-w-0 space-y-4">

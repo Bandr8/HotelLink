@@ -24,7 +24,7 @@ export const STATUS: Record<string, Record<string, S>> = {
     expired: s("منتهي", "Expired", "neutral"), cancelled: s("ملغى", "Cancelled", "bad"),
   },
   recipient: { sent: s("بانتظار الرد", "Awaiting reply", "info"), viewed: s("اطّلع على الطلب", "Viewed", "info"), offered: s("قدّم عرضًا", "Offered", "good"), declined: s("اعتذر عن الطلب", "Declined", "bad"), closed: s("مغلق", "Closed", "neutral") },
-  offer: { active: s("سارٍ", "Active", "info"), withdrawn: s("مسحوب", "Withdrawn", "neutral"), expired: s("منتهي", "Expired", "neutral"), accepted: s("اختاره الضيف", "Chosen by guest", "good"), rejected: s("لم يُختر", "Not chosen", "neutral") },
+  offer: { new: s("جديد", "New", "gold"), review: s("قيد المراجعة", "Under review", "info"), accepted: s("مقبول", "Accepted", "good"), rejected: s("مرفوض", "Not chosen", "bad"), expired: s("منتهي", "Expired", "neutral"), withdrawn: s("مسحوب", "Withdrawn", "neutral") },
   booking: {
     pending_availability: s("بانتظار تأكيد التوفر", "Pending availability confirmation", "wait"), awaiting_payment: s("بانتظار الدفع", "Awaiting payment", "gold"),
     paid: s("نجح الدفع", "Payment successful", "info"), confirmed: s("حجز مؤكّد", "Booking confirmed", "good"), checked_in: s("الضيف مقيم", "Guest in house", "good"), cancelled: s("ملغى", "Cancelled", "bad"),
@@ -37,6 +37,9 @@ export const STATUS: Record<string, Record<string, S>> = {
   partnership: { pending: s("دعوة معلقة", "Invitation pending", "wait"), active: s("شراكة نشطة", "Active partner", "good"), rejected: s("مرفوضة", "Declined", "bad"), ended: s("منتهية", "Ended", "neutral"), none: s("لا شراكة", "No partnership", "neutral") },
   dispute: { open: s("مفتوح", "Open", "wait"), under_review: s("قيد المراجعة", "Under review", "info"), resolved: s("قُبل", "Upheld", "good"), rejected: s("رُفض", "Rejected", "bad") },
 };
+/** Where an offer stands. It is new until the referring hotel has opened it; `grace` keeps the word on that hotel's own first look. */
+export const offerState = (o: { status: string; expires_at: Date | string; seen_at?: Date | string | null }, grace = 0) =>
+  o.status !== "active" ? o.status : new Date(o.expires_at) <= new Date() ? "expired" : o.seen_at && Date.now() - new Date(o.seen_at).getTime() >= grace ? "review" : "new";
 export const DISPUTE_KINDS: Record<string, L> = {
   commission_amount: l("قيمة العمولة", "Commission amount"), stay_not_completed: l("الإقامة لم تكتمل", "Stay not completed"), refund: l("استرداد", "Refund"), service: l("جودة الخدمة", "Service quality"), other: l("أخرى", "Other"),
 };

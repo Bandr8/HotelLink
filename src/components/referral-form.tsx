@@ -4,7 +4,7 @@ import { Spinner, UserPlus } from "./icons";
 import { referralPreview } from "@/app/actions";
 import { ActionForm, Check2, Chips, DateInput, Field, Select, Stepper, Submit, useT, type Action } from "./client";
 import { Badge, Card, CardHead, LinkButton, Note, cn } from "./ui";
-import { MapView } from "./map";
+import { HotelMap } from "./hotel-map";
 import { count, day, km, money, num, sep } from "@/core/format";
 import { AMENITIES, MATCH_REASONS, ROOM_KINDS } from "@/core/labels";
 import { addDays, nightsBetween } from "@/core/dates";
@@ -30,7 +30,7 @@ export function MatchRow({ m, manual, checked, onCheck, name }: { m: MatchList["
 
 const RADII = [2, 5, 10, 15, 25, 40, 100];
 /** Quick by default: a phone number, three counters and a budget. Everything else has a sensible answer already and sits folded below. */
-export function ReferralForm({ action, cities, hoods, me, draft, today }: { action: Action; cities: Place[]; hoods: Place[]; me: { city_id: string; neighborhood_id: string; stars: number; max_radius_km: number }; draft: any; today: string }) {
+export function ReferralForm({ action, cities, hoods, me, draft, sample, today }: { action: Action; cities: Place[]; hoods: Place[]; me: { city_id: string; neighborhood_id: string; stars: number; max_radius_km: number }; draft: any; /** The public demo fills in a made-up number, so nobody has to type a real one. */ sample?: boolean; today: string }) {
   const { t, lang, n } = useT();
   const v = draft ?? {};
   const [ci, setCi] = useState<string>(v.check_in && v.check_in >= today ? v.check_in : today);
@@ -78,8 +78,8 @@ export function ReferralForm({ action, cities, hoods, me, draft, today }: { acti
     <ActionForm action={action} onChange={refresh} className="grid items-start gap-5.5 lg:grid-cols-[1fr_22rem] lg:grid-rows-[auto_1fr] xl:grid-cols-[1fr_27.1rem]">
       <div ref={box} className="min-w-0 space-y-5.5">
         <Card><CardHead title={t("بيانات الضيف", "Guest details")}><span className="text-sm text-muted">{t("يصل رابط العرض والدفع إلى هذا الرقم بعد ترشيح الفندق.", "The offer and payment link goes to this number once you recommend a hotel.")}</span></CardHead><div className="sheet flush sm:grid-cols-2">
-          <Field label={t("رقم جوال الضيف", "Guest's mobile")} tag={t("مطلوب", "Required")} name="guest_phone" type="tel" dir="ltr" required placeholder="05X XXX XXXX" defaultValue={v.guest_phone} autoFocus className="[&_input]:rtl:text-right" />
-          <Field label={t("اسم الضيف (اختياري)", "Guest's name (optional)")} name="guest_name" defaultValue={v.guest_name} />
+          <Field label={t("رقم جوال الضيف", "Guest's mobile")} tag={t("مطلوب", "Required")} name="guest_phone" type="tel" dir="ltr" required placeholder="05X XXX XXXX" defaultValue={v.guest_phone ?? (sample ? "0500000000" : undefined)} hint={sample ? t("رقم وهمي للتجربة. لا تكتب رقم شخص حقيقي.", "A made-up number for the demo. Do not enter a real person's.") : undefined} autoFocus className="[&_input]:rtl:text-right" />
+          <Field label={t("اسم الضيف (اختياري)", "Guest's name (optional)")} name="guest_name" defaultValue={v.guest_name ?? (sample ? "ضيف تجريبي" : undefined)} />
         </div></Card>
         <Card><CardHead title={t("تفاصيل الإقامة", "The stay")}><span className="text-sm text-muted">{place}</span></CardHead>
           <div className="sheet flush thin grid-cols-2 sm:grid-cols-[1fr_1fr_1fr_1.4fr]">
@@ -91,6 +91,9 @@ export function ReferralForm({ action, cities, hoods, me, draft, today }: { acti
           <input type="hidden" name="check_out" value={co} />
           <dl className="facts grid-cols-3 border-t border-line">{[[t("الوصول", "Check-in"), day(ci, lang)], [t("المغادرة", "Check-out"), day(co, lang)], [t("الميزانية الكلية", "Total budget"), whole ? money(whole, lang) : "–"]].map(([k, x]) => <div key={k}><dt className="text-sm text-muted">{k}</dt><dd className="font-bold">{x}</dd></div>)}</dl>
         </Card>
+        {res && <HotelMap title={t("الفنادق على الخريطة", "Hotels on the map")} hint={t(`الأزرق يناسب الطلب، ضمن ${km(res.radius, "ar")} من ${place}`, `Blue pins fit the request, within ${km(res.radius, "en")} of ${place}`)} height={380} circle={{ ...res.origin, km: res.radius }}
+          spots={[...ok, ...no, ...invite].filter((m) => !m.reasons.includes("other_city") && !m.reasons.includes("blocked")).map((m) => ({ id: m.id, lat: m.lat, lng: m.lng, name: n(m)!, hood: n(m, "hood")!, stars: m.stars, photo: m.photo, km: m.distanceKm, price: m.fromPrice, fit: m.eligible,
+            state: m.eligible ? { text: t("يناسب الطلب", "Fits the request"), tone: "good" as const } : { text: MATCH_REASONS[m.reasons[0]][lang], tone: "neutral" as const }, note: m.eligible ? t("سعر تقديري. يؤكد الفندق التوفّر والسعر في عرضه.", "Estimated price. The hotel confirms rooms and price in its offer.") : undefined }))} />}
         <Card><details open={more} onToggle={(e) => setMore(e.currentTarget.open)}>
           <summary className="fold min-h-16 flex-wrap items-center! px-5 py-3 sm:px-6"><span className="text-[1.18rem] font-bold text-brand">{t("إعدادات متقدمة", "More options")}</span><span className="text-sm text-muted">{t("اختياري", "Optional")}</span><span className="ms-auto text-sm text-muted max-sm:hidden">{more ? t("معايير البحث ومتطلبات الضيف", "Search criteria and guest requirements") : [count(stars, "star", lang), t(`ضمن ${radius} كم`, `within ${radius} km`), kinds.find((k) => k[0] === kind)![1]].join(sep(lang))}</span></summary>
           <div className="border-t-[1.5px] border-line-strong"><div className="sheet flush thin sm:grid-cols-3">
@@ -118,7 +121,6 @@ export function ReferralForm({ action, cities, hoods, me, draft, today }: { acti
           {!!no.length && <details className="border-t border-line text-sm"><summary className="px-5 py-3 text-muted underline decoration-line underline-offset-[5px]">{t("شركاء غير مطابقين ولماذا", "Partners left out, and why")}</summary><ul className="space-y-2 px-5 pb-4">{no.map((m) => <li key={m.id} className="flex flex-wrap items-center gap-1.5"><span>{n(m)}</span>{m.reasons.map((x) => <Badge key={x} className="min-h-6 px-2 text-xs">{MATCH_REASONS[x][lang]}</Badge>)}</li>)}</ul></details>}
           {!!invite.length && <div className="border-t border-line px-5 py-3 text-sm"><p className="mb-1 text-muted">{t("مناسبة لكنها ليست شريكة لك بعد:", "Suitable, but not your partners yet:")}</p>{invite.map((m) => <LinkButton key={m.id} size="sm" variant="ghost" className="-ms-4" href={`/app/partners/${m.id}`}><UserPlus />{n(m)}</LinkButton>)}</div>}
         </Card>
-        {res && ok.length > 0 && <details className="border-[1.5px] border-line-strong bg-surface"><summary className="fold items-center! px-5 py-3 font-bold text-brand">{t("عرض على الخريطة", "Show on map")}</summary><div className="p-3 pt-0"><MapView height={260} circle={{ ...res.origin, km: res.radius }} pins={ok.map((m, i) => ({ id: m.id, lat: m.lat, lng: m.lng, label: n(m), text: String(i + 1) }))} /></div></details>}
       </div>
       <Card className="lg:col-start-1">
         <div className="px-5 py-3 sm:px-6"><Check2 name="consent" defaultChecked={false} label={t("وافق الضيف على مشاركة متطلبات إقامته وتلقّي رابط العرض والدفع عبر واتساب.", "The guest agreed to share the stay requirements and to receive the offer and payment link on WhatsApp.")} hint={t("ترى الفنادق تفاصيل الإقامة فقط. يظهر اسم الضيف ورقمه للفندق المستضيف بعد تأكيد الحجز.", "Hotels see the stay only. The guest's name and number appear to the hosting hotel once the booking is confirmed.")} /></div>

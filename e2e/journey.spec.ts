@@ -10,7 +10,7 @@ test("the full journey, from a full hotel to a settled commission", async ({ bro
   await expect(sidra.locator("body")).not.toContainText("الحربي");
   await expect(sidra.locator("body")).not.toContainText("1234567");
   await offer(sidra, r.code, "480");
-  await expect(sidra.locator("main")).toContainText("2,592");
+  await expect(sidra.locator("main")).toContainText("2,448");
   const link = await share(desk, r.url, HOTEL);
 
   const phone = await (await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })).newPage();
@@ -32,7 +32,7 @@ test("the full journey, from a full hotel to a settled commission", async ({ bro
   await expect(phone.getByText(/دفع تجريبي/).first()).toBeVisible();
   const code = (await phone.getByText(/^BK-/).first().innerText()).trim();
   await phone.getByRole("link", { name: "إيصال الدفع" }).click();
-  await expect(phone.getByText("2,880").first()).toBeVisible();
+  for (const x of ["2,880", "144", "2,736"]) await expect(phone.getByText(x).first()).toBeVisible();
 
   // Both hotels see the booking; the receiving one now has the guest's details.
   for (const p of [desk, sidra]) {
@@ -45,7 +45,7 @@ test("the full journey, from a full hotel to a settled commission", async ({ bro
   await expect(sidra.getByText("مكتمل").filter({ visible: true }).first()).toBeVisible();
 
   await admin.goto("/admin/commissions");
-  const row = admin.locator("tr", { hasText: "172.80" }).filter({ hasText: "2,880" });
+  const row = admin.locator("tr", { hasText: "172.80" }).filter({ hasText: "2,736" });
   await expect(row).toHaveCount(1);
   await row.getByRole("checkbox").check();
   await btn(admin, "اعتماد المحدد").click();
@@ -65,7 +65,7 @@ test("the full journey, from a full hotel to a settled commission", async ({ bro
 
 test("the guest asks for another hotel, waits for its rooms, then cancels and is refunded", async ({ browser }) => {
   const desk = await signIn(browser, NAKHEEL), sidra = await signIn(browser, SIDRA), suites = await signIn(browser, "owner@suites.demo");
-  const r = await refer(desk, "نورة القحطاني");
+  const r = await refer(desk, "نواف القحطاني");
   await offer(sidra, r.code, "450", "on_request");
   await offer(suites, r.code, "470");
   const link = await share(desk, r.url, "أجنحة النخيل");
@@ -79,7 +79,7 @@ test("the guest asks for another hotel, waits for its rooms, then cancels and is
   await expect(g.getByText("وصل طلبك إلى الفندق")).toBeVisible();
   expect(await share(desk, r.url, HOTEL)).toBe(link);
 
-  await review(g, link, HOTEL, "نورة القحطاني");
+  await review(g, link, HOTEL, "نواف القحطاني");
   await btn(g, "اطلب تأكيد الغرف").click();
   await expect(g.getByText("ننتظر تأكيد الفندق")).toBeVisible();
   await expect(btn(g, PAY)).toHaveCount(0);
@@ -95,10 +95,69 @@ test("the guest asks for another hotel, waits for its rooms, then cancels and is
   await expect(g.getByRole("heading", { name: "أُلغي الحجز" })).toBeVisible();
 });
 
+test("the guest compares several offers and books the one they choose", async ({ browser }) => {
+  const desk = await signIn(browser, "reception@nakheel.demo");
+  await desk.goto("/app/referrals");
+  await desk.locator("a", { hasText: "سعود البقمي" }).or(desk.locator("tr, li", { hasText: "سعود البقمي" }).getByRole("link")).first().click();
+  await desk.waitForURL(/referrals\/[0-9a-f-]{36}/);
+  const id = desk.url().match(/[0-9a-f-]{36}/)![0], boxes = desk.locator("[name=pick]");
+  await expect(boxes).toHaveCount(3);
+  const first = () => desk.locator("li").filter({ has: desk.locator("[name=pick]") }).first().innerText();
+  const byPrice = await first();
+  await desk.getByRole("link", { name: "المسافة", exact: true }).click();
+  await desk.waitForURL(/sort=distance/);
+  await expect(desk.getByRole("link", { name: "المسافة", exact: true })).toHaveAttribute("aria-current", "true");
+  expect(byPrice).toBeTruthy();
+  await boxes.nth(0).check(); await boxes.nth(1).check();
+  await btn(desk, "مراجعة العروض المحددة").click();
+  await desk.waitForURL(/pick=.*pick=/);
+  await btn(desk, /وافق الضيف/).click();
+  await expect(desk.getByText("رابط العرض والدفع").first()).toBeVisible();
+  const link = await desk.locator("input[readonly]").inputValue();
+  const g = await (await browser.newContext({ viewport: { width: 390, height: 800 }, isMobile: true })).newPage();
+  await g.goto(link);
+  await expect(g.getByRole("heading", { level: 1 })).toContainText("اختر إقامتك");
+  await expect(g.locator("article h2")).toHaveCount(2);
+  await expect(g.locator("body")).not.toContainText("عمولة");
+  await g.getByRole("button", { name: "الأعلى تصنيفًا" }).click();
+  const hotel = (await g.locator("article h2").nth(1).innerText()).trim();
+  await g.locator("article", { hasText: hotel }).getByRole("button").last().click();
+  await expect(g.getByRole("heading", { name: hotel })).toBeVisible();
+  await btn(g, /^متابعة( للدفع)?$/).click();
+  await g.check("[name=accept]");
+  await btn(g, PAY).click();
+  await expect(g.getByRole("heading", { name: "حجزك مؤكّد" })).toBeVisible();
+  await expect(g.locator("main")).toContainText(hotel);
+  await desk.goto(`/app/referrals/${id}?compare=1`);
+  await expect(desk.locator("main").getByText("مقبول").first()).toBeVisible();
+  await expect(desk.locator("main").getByText("مرفوض").first()).toBeVisible();
+});
+
+test("the map shows real hotels, filters them and opens one", async ({ browser }) => {
+  const p = await signIn(browser, "reception@nakheel.demo");
+  await p.goto("/app/map");
+  const pins = p.locator(".leaflet-marker-icon > *");
+  await expect(pins.first()).toBeVisible();
+  const all = await pins.count();
+  expect(all).toBeGreaterThan(4);
+  await p.getByRole("combobox", { name: "التصنيف" }).selectOption("5");
+  await expect.poll(() => pins.count()).toBeLessThan(all);
+  await p.getByRole("combobox", { name: "التصنيف" }).selectOption("0");
+  await expect(pins).toHaveCount(all);
+  await p.getByRole("combobox", { name: "الموقع" }).selectOption("السليمانية");
+  await expect(pins).toHaveCount(1);
+  await pins.first().click();
+  const card = p.getByRole("article", { name: HOTEL });
+  await expect(card).toContainText("شريك لك");
+  await expect(card).toContainText("يؤكد الفندق توفّر الغرف عند كل طلب");
+  await card.getByRole("link").click();
+  await p.waitForURL(/partners\/[0-9a-f-]{36}/);
+});
+
 test("a hotel registers, is verified, adds a photo and becomes a partner", async ({ browser }) => {
   const p = await (await browser.newContext()).newPage();
   await p.goto("/register");
-  for (const [k, v] of Object.entries({ name_ar: "فندق اختبار الواحة", name_en: "Oasis Test Hotel", cr_number: "1099887766", tourism_license: "TEST-9911", address: "شارع الاختبار 12", rep_name: "ليان محمد", rep_title: "مديرة", rep_phone: "0559998877", phone: "0114445566", email: "owner@oasis.test", password: "long-enough-1" })) await p.fill(`[name=${k}]`, v);
+  for (const [k, v] of Object.entries({ name_ar: "فندق اختبار الواحة", name_en: "Oasis Test Hotel", cr_number: "1099887766", tourism_license: "TEST-9911", address: "شارع الاختبار 12", rep_name: "سامي محمد", rep_title: "مدير عام", rep_phone: "0559998877", phone: "0114445566", email: "owner@oasis.test", password: "long-enough-1" })) await p.fill(`[name=${k}]`, v);
   await p.check("[name=declare]");
   await btn(p, "إرسال للتوثيق").click();
   await p.waitForURL(/\/app/);
@@ -200,7 +259,7 @@ test("every page fits a phone, in both languages, without errors", async ({ brow
   test.setTimeout(120_000);
   const pages: Record<string, string[]> = {
     "": ["/", "/about", "/how-it-works", "/contact", "/register", "/login", "/demo", "/journey", "/terms", "/privacy"],
-    "owner@nakheel.demo": ["/app", "/app/referrals", "/app/referrals/new", "/app/inbox", "/app/offers", "/app/bookings", "/app/partners", "/app/commissions", "/app/reports", "/app/profile", "/app/staff", "/app/settings", "/app/notifications"],
+    "owner@nakheel.demo": ["/app", "/app/referrals", "/app/referrals/new", "/app/inbox", "/app/offers", "/app/bookings", "/app/map", "/app/map?city=jeddah", "/app/partners", "/app/commissions", "/app/reports", "/app/profile", "/app/staff", "/app/settings", "/app/notifications"],
     [ADMIN]: ["/admin", "/admin/verification", "/admin/hotels", "/admin/partnerships", "/admin/referrals", "/admin/bookings", "/admin/bookings?tab=refunds", "/admin/commissions", "/admin/commissions?tab=settle", "/admin/commissions?tab=records", "/admin/commissions?tab=agreements", "/admin/revenue", "/admin/disputes?tab=closed", "/admin/settings", "/admin/settings?tab=roles", "/admin/settings?tab=users", "/admin/settings?tab=messages", "/admin/audit", "/admin/notifications"],
   };
   const issues: string[] = [];

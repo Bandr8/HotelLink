@@ -7,6 +7,7 @@ const hotels = [
   ["nakheel", "tower", "arch", "slats"], ["sidra", "block", "lattice", "buttons"], ["suites", "balcony", "flat", "arches"],
   ["wadi", "najdi", "arch", "triangles"], ["murabba", "court", "lattice", "slats"], ["rukn", "balcony", "arch", "arches"],
   ["marsa", "sail", "flat", "buttons"], ["rawdah", "najdi", "lattice", "triangles"], ["qurtubah", "court", "arch", "arches"],
+  ["malqa", "tower", "flat", "buttons"], ["yasmin", "block", "arch", "triangles"], ["malaz", "court", "flat", "arches"], ["obhur", "sail", "lattice", "slats"],
 ];
 const r1 = (n) => Math.round(n * 10) / 10;
 const line = (d, w = 1.6, e = "") => `<path d="${d}" fill="none" stroke="${INK}" stroke-width="${w}" ${e}/>`;

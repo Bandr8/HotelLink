@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { Database, Db } from "./db";
 import { audit, byUser, fail, getSettings, hotelActor, mustUuid, notFound, type Actor } from "./core";
 import { notify } from "./notify";
-import { splitBooking, type Terms } from "@/core/commission";
+import { guestDiscount, splitBooking, type Terms } from "@/core/commission";
 import { AMENITIES } from "@/core/labels";
 import { makeCode } from "@/core/codes";
 import { today } from "@/core/dates";
@@ -24,7 +24,7 @@ export async function findAgreement(q: Db, referring: string, receiving: string)
      order by (referring_hotel_id is not null) desc, (receiving_hotel_id is not null) desc, created_at desc limit 1`, [referring, receiving, today()]);
   return r ?? fail("no_agreement", "لا توجد اتفاقية عمولة سارية بين الفندقين. تواصل مع إدارة المنصة.", "There is no active commission agreement between these hotels. Contact the platform team.");
 }
-export const termsOf = (g: any): Terms => ({ commission_kind: g.commission_kind, commission_value: g.commission_value, fee_kind: g.fee_kind, fee_value: g.fee_value, base: g.base, eligible_on: g.eligible_on, eligibility_days: g.eligibility_days });
+export const termsOf = (g: any): Terms => ({ commission_kind: g.commission_kind, commission_value: g.commission_value, fee_kind: g.fee_kind, fee_value: g.fee_value, discount_kind: g.discount_kind ?? "percentage", discount_value: g.discount_value ?? 0, base: g.base, eligible_on: g.eligible_on, eligibility_days: g.eligibility_days });
 
 export async function freeRooms(q: Db, roomTypeId: string, from: string, to: string, except: string | null = null): Promise<number> {
   return (await q.one(`select ${FREE_ROOMS("r", "$2", "$3", "$4::uuid")} free from room_types r where r.id=$1`, [roomTypeId, from, to, except]))?.free ?? 0;
@@ -54,7 +54,8 @@ export async function submitOffer(d: Database, a: Actor, referralId: string, raw
     const total = v.price_per_night * r.rooms * r.nights;
     const g = await findAgreement(q, r.hotel_id, me.hotelId);
     const terms = termsOf(g);
-    const split = splitBooking(terms, total, r.rooms, r.nights, s.vat_rate_bps);
+    const discount = guestDiscount(terms, v.price_per_night, rt.base_price, r.rooms, r.nights);
+    const split = splitBooking(terms, total, r.rooms, r.nights, s.vat_rate_bps, discount);
     const expires = new Date(Math.min(Date.now() + v.valid_hours * 36e5, Date.parse(r.check_in + "T23:59:59+03:00")));
     const held = v.availability === "held";
     if (old) await q.query("update availability_confirmations set released_at=now() where id=$1 and released_at is null", [old.availability_id]);
@@ -62,21 +63,21 @@ export async function submitOffer(d: Database, a: Actor, referralId: string, raw
       `insert into availability_confirmations(referral_id,hotel_id,room_type_id,rooms,check_in,check_out,mode,confirmed_by,confirmed_at,valid_until)
        values ($1,$2,$3,$4,$5,$6,$7,$8,case when $9 then now() end,$10) returning id`,
       [referralId, me.hotelId, rt.id, r.rooms, r.check_in, r.check_out, v.availability, held ? a.userId : null, held, expires.toISOString()]);
-    const vals = [rt.id, ac.id, v.price_per_night, total, v.includes, v.breakfast, v.cancel_policy, v.free_cancel_hours, v.late_cancel_penalty, v.notes, expires.toISOString(), g.id, JSON.stringify(terms), split.commission, split.fee];
+    const vals = [rt.id, ac.id, v.price_per_night, total, v.includes, v.breakfast, v.cancel_policy, v.free_cancel_hours, v.late_cancel_penalty, v.notes, expires.toISOString(), g.id, JSON.stringify(terms), split.commission, split.fee, discount, rt.base_price];
     let id = offerId;
     if (old) {
       await q.query(`update hotel_offers set room_type_id=$2,availability_id=$3,price_per_night=$4,total=$5,includes=$6,breakfast=$7,cancel_policy=$8,free_cancel_hours=$9,late_cancel_penalty=$10,notes=$11,expires_at=$12,
-        agreement_id=$13,terms=$14::jsonb,commission_amount=$15,platform_fee=$16,revision=revision+1,updated_at=now() where id=$1`, [offerId, ...vals]);
+        agreement_id=$13,terms=$14::jsonb,commission_amount=$15,platform_fee=$16,discount_amount=$17,list_price=$18,seen_at=null,revision=revision+1,updated_at=now() where id=$1`, [offerId, ...vals]);
     } else {
       id = (await q.one(
-        `insert into hotel_offers(code,referral_id,hotel_id,recipient_id,rooms,nights,created_by,room_type_id,availability_id,price_per_night,total,includes,breakfast,cancel_policy,free_cancel_hours,late_cancel_penalty,notes,expires_at,agreement_id,terms,commission_amount,platform_fee)
-         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20::jsonb,$21,$22) returning id`,
+        `insert into hotel_offers(code,referral_id,hotel_id,recipient_id,rooms,nights,created_by,room_type_id,availability_id,price_per_night,total,includes,breakfast,cancel_policy,free_cancel_hours,late_cancel_penalty,notes,expires_at,agreement_id,terms,commission_amount,platform_fee,discount_amount,list_price)
+         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20::jsonb,$21,$22,$23,$24) returning id`,
         [makeCode("OF"), referralId, me.hotelId, rr.id, r.rooms, r.nights, a.userId, ...vals])).id;
       await q.query("update referral_recipients set status='offered', responded_at=coalesce(responded_at,now()) where id=$1", [rr.id]);
       await q.query("update referral_requests set status='offers_received', updated_at=now() where id=$1 and status='searching'", [referralId]);
     }
     await notify(q, r.hotel_id, old ? "offer_updated" : "offer_received", { code: r.code, hotel_ar: me.hotelName!.ar, hotel_en: me.hotelName!.en }, `/app/referrals/${referralId}`, "referral.view");
-    await audit(q, byUser(a), old ? "offer.updated" : "offer.submitted", "offer", id, { referral: r.code, total, availability: v.availability });
+    await audit(q, byUser(a), old ? "offer.updated" : "offer.submitted", "offer", id, { referral: r.code, total, discount, availability: v.availability });
     return id as string;
   });
 }

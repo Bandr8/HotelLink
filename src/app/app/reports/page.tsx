@@ -10,7 +10,7 @@ export default async function Reports({ searchParams }: { searchParams: SP }) {
   const sp = await searchParams, r = parseRange({ from: str(sp.from), to: str(sp.to), range: str(sp.range) });
   const [s, tr, partners] = await Promise.all([hotelStats(d, a.hotelId, r), hotelTrend(d, a.hotelId, r), topPartners(d, a.hotelId, r)]);
   const rows = tr.rows.map((x) => ({ ...x, label: tr.unit === "month" ? monthName(x.day, lang) : day(x.day, lang).replace(/\s?\d{4}$/, "") }));
-  const lines: [string, number, boolean?][] = [[t("قيمة الحجوزات الواردة", "Value of received bookings"), s.revenue], [t("ناقص: عمولات للفنادق المحيلة", "Less: commissions to referring hotels"), -s.paid_out], [t("ناقص: رسوم المنصة", "Less: platform fees"), -s.fees], [t("صافي الحجوزات الواردة", "Net from received bookings"), s.net, true], [t("زائد: عمولات كسبتها من إحالاتك", "Plus: commissions from your referrals"), s.earned], [t("إجمالي ما أضافته الشبكة", "Total added by the network"), s.net + s.earned, true]];
+  const lines: [string, number, boolean?][] = [[t("قيمة العروض قبل الخصم", "Offers before discount"), s.revenue + s.discount_in], [t("ناقص: خصومات الضيوف", "Less: guest discounts"), -s.discount_in], [t("قيمة الحجوزات الواردة", "Value of received bookings"), s.revenue, true], [t("ناقص: عمولات للفنادق المحيلة", "Less: commissions to referring hotels"), -s.paid_out], [t("ناقص: رسوم المنصة", "Less: platform fees"), -s.fees], [t("صافي الحجوزات الواردة", "Net from received bookings"), s.net, true], [t("زائد: عمولات كسبتها من إحالاتك", "Plus: commissions from your referrals"), s.earned], [t("إجمالي ما أضافته الشبكة", "Total added by the network"), s.net + s.earned, true]];
   const x = `from=${r.from}&to=${r.to}`;
   return (
     <>
