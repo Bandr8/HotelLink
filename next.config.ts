@@ -18,7 +18,7 @@ const config: NextConfig = {
   ...(cloud ? { env: { DEMO_MODE: process.env.DEMO_MODE ?? "1", DEMO_LOCK: process.env.DEMO_LOCK ?? "1" } } : { output: "standalone" as const, outputFileTracingIncludes: { "/**": ["./node_modules/@electric-sql/pglite/dist/*"] } }),
   poweredByHeader: false,
   serverExternalPackages: ["@electric-sql/pglite", "pg"],
-  outputFileTracingExcludes: { "/**": ["./node_modules/@img/**", "./node_modules/sharp/**", "./data/**", "./.e2e/**", "./dist/**", "./brand/**"] },
+  outputFileTracingExcludes: { "/**": ["./node_modules/@img/**", "./node_modules/sharp/**", "./data/pg/**", "./.e2e/**"] },
   images: { unoptimized: true },
   experimental: { serverActions: { bodySizeLimit: "5mb" } },
   async headers() {
