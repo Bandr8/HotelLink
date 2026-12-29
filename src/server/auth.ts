@@ -1,7 +1,7 @@
 import { createHash, randomBytes, scrypt as scryptCb, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 import type { Db } from "./db";
-import { audit, fail, rateLimit, type Actor } from "./core";
+import { audit, fail, mustUuid, notFound, rateLimit, type Actor } from "./core";
 import { LOCKED } from "./lock";
 
 const scrypt = promisify(scryptCb) as (p: string, s: Buffer, n: number, o: object) => Promise<Buffer>;
@@ -41,10 +41,10 @@ export async function login(d: Db, email: string, password: string, ip: string |
   return startSession(d, u.id, ip, ua);
 }
 /** Everything after the person is known. The demo buttons start here, because their accounts are open to every visitor. */
-export async function startSession(d: Db, userId: string, ip: string | null, ua: string | null) {
+export async function startSession(d: Db, userId: string, ip: string | null, ua: string | null, hotelId: string | null = null) {
   const u = await d.one("select * from users where id = $1 and is_active", [userId]);
   if (!u) return fail("bad_login", "البريد أو كلمة المرور غير صحيحة.", "The email or password is incorrect.");
-  const m = u.platform_role ? null : await d.one("select hotel_id from hotel_users where user_id = $1 and is_active order by created_at limit 1", [u.id]);
+  const m = u.platform_role ? null : await d.one("select hotel_id from hotel_users where user_id = $1 and is_active order by (hotel_id = $2) desc nulls last, created_at limit 1", [u.id, hotelId]);
   if (!u.platform_role && !m) return fail("bad_login", "هذا الحساب غير مرتبط بفندق نشط.", "This account is not linked to an active hotel.");
   const token = randomBytes(32).toString("base64url");
   await d.query("delete from sessions where expires_at < now()");
@@ -73,6 +73,17 @@ export async function actorFromToken(d: Db, token: string | undefined, ip: strin
     hotelId: r.platform_role ? null : r.hotel_id, hotelName: r.hotel_id ? { ar: r.name_ar, en: r.name_en } : null,
     hotelStatus: r.hotel_status, hotelCode: r.code, role, platform: !!r.platform_role, perms: new Set(perms.map((p) => p.permission_id)), ip,
   };
+}
+/** The hotels one account works for, first joined first. */
+export const hotelsOf = (d: Db, userId: string) => d.query<{ id: string; name_ar: string; name_en: string }>(
+  "select h.id, h.name_ar, h.name_en from hotel_users hu join hotels h on h.id = hu.hotel_id where hu.user_id = $1 and hu.is_active order by hu.created_at, h.name_ar", [userId]);
+/** Moves this session to another hotel of the same account. Pages and actions only ever see the session's current hotel. */
+export async function switchHotel(d: Db, a: Actor, hotelId: string, token: string) {
+  const r = await d.one(
+    `update sessions s set hotel_id = hu.hotel_id from hotel_users hu
+     where s.token_hash = $1 and s.user_id = $2 and hu.user_id = s.user_id and hu.hotel_id = $3 and hu.is_active returning s.hotel_id`, [sha(token), a.userId, mustUuid(hotelId)]);
+  if (!r) return notFound();
+  if (r.hotel_id !== a.hotelId) await audit(d, { type: "user", id: a.userId, name: a.name, hotelId: r.hotel_id, ip: a.ip }, "auth.hotel_switched", "user", a.userId);
 }
 export const logout = (d: Db, token: string) => d.query("delete from sessions where token_hash = $1", [sha(token)]);
 

@@ -64,9 +64,7 @@ DEMO_MODE=1 npm start
 
 | الحساب | الدور |
 |---|---|
-| `reception@nakheel.demo` | استقبال الفندق المحيل |
-| `reception@sidra.demo` | استقبال الفندق المستضيف |
-| `owner@nakheel.demo` | مالك الفندق المحيل |
+| `hotel@nuzullink.demo` | حساب الفندق: يُحيل ضيوفه ويستقبل ضيوف الفنادق الأخرى |
 | `admin@nuzullink.demo` | إدارة المنصة |
 
 بدون `DATABASE_URL` تعمل المنصة على PostgreSQL مدمجة (PGlite) داخل مجلد `data`. مع `DATABASE_URL` تستخدم خادم PostgreSQL وتنشئ الجداول تلقائيًا.

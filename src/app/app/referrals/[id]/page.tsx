@@ -10,6 +10,7 @@ import { Button, Card, CardHead, Facts, LinkButton, Note, PageHead, Status, cn }
 import { count, dateTime, day, duration, forNights, hour, km, money, num, sep, until } from "@/core/format";
 import { AMENITIES, ROOM_KINDS, STATUS, offerState } from "@/core/labels";
 import { freeUntil, freeUntilText, includesText, lateText } from "@/core/policy";
+import { hotelsOf } from "@/server/auth";
 import { can } from "@/server/core";
 import { currentLink } from "@/server/links";
 import { getReferral, markOffersSeen, matchFor, referralOffers, referralRecipients } from "@/server/referrals";
@@ -58,7 +59,9 @@ export default async function Detail({ params, searchParams }: { params: Promise
     <Card id="more"><CardHead title={t("فنادق أخرى مطابقة", "Other matching hotels")} hint={t("شركاء مؤهلون لم يصلهم الطلب", "Eligible partners who have not received it")} />
       <ActionForm action={referralAdd.bind(null, id)}><div className="divide-y divide-line">{more.map((m) => <MatchRow key={m.id} m={m} manual name="recipients" />)}</div><div className="border-t border-line px-5 py-4"><Submit variant="secondary" className="w-full">{t("إرسال الطلب إلى المختارة", "Send to the chosen hotels")}</Submit></div></ActionForm></Card>
   );
-  const demoHotel = DEMO() && waiting[0];
+  // The demo offers the hotel this account also works for, if the request reached it.
+  const both = DEMO() ? new Set((await hotelsOf(d, a.userId)).map((h) => h.id)) : null;
+  const demoHotel = both && (waiting.find((x) => both.has(x.hotel_id)) ?? waiting[0]);
   const received = (
     <Card className="flex flex-col"><CardHead title={t("الفنادق التي استلمت الطلب", "Hotels that received the request")}>{open && r.offers_deadline && <span className="text-sm text-muted">{new Date(r.offers_deadline) > new Date() ? t(`تنتهي المهلة بعد ${until(r.offers_deadline, lang)} (الساعة ${hour(r.offers_deadline, lang)})`, `Closes in ${until(r.offers_deadline, lang)}, at ${hour(r.offers_deadline, lang)}`) : t("انتهت المهلة", "The deadline has passed")}</span>}</CardHead>
       {recipients.length ? <ul className="divide-y divide-line">{recipients.map((x) => <li key={x.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 sm:px-6"><div><p className="text-[1.08rem] font-bold">{n(x)}</p><p className="text-sm text-muted">{listOf([count(x.stars, "star", lang), `${n(x, "hood")}${comma}${n(x, "city")}`, t(`يبعد ${km(x.distance_km, lang)}`, `${km(x.distance_km, lang)} away`)], lang)}</p>{x.decline_reason && <p className="text-sm">{t("السبب:", "Reason:")} {x.decline_reason}</p>}</div><Status of="recipient" value={x.status} lang={lang} /></li>)}</ul>
@@ -153,8 +156,8 @@ export default async function Detail({ params, searchParams }: { params: Promise
         <div className="space-y-5.5">{table}{map}<div className="flex flex-wrap items-center justify-between gap-3 text-sm text-muted"><span>{t("جميع الأسعار تشمل الضرائب والرسوم. لا يصل الضيف أي رابط قبل مراجعة الترشيح.", "All prices include taxes and fees. The guest gets no link before you review the recommendation.")}</span>{sent && <Link href={`/app/referrals/${id}`} className="font-bold text-brand underline-offset-4 hover:underline">{t("العودة إلى المتابعة", "Back to tracking")}</Link>}</div>{!!more.length && <div className="max-w-2xl">{addMore}</div>}</div>
       ) : (
         <div className="grid items-start gap-5.5 lg:grid-cols-[1fr_22rem] xl:grid-cols-[1fr_27.1rem]"><div className="min-w-0 space-y-5.5">{received}{map}</div><div className="space-y-5.5">{addMore}
-          {demoHotel && <Card><CardHead paper="host" title={t("جرّب دور الفندق المستضيف", "Try the hosting hotel's side")} /><div className="px-5 py-6 sm:px-6"><p>{t(`تابع الطلب كموظف في ${n(demoHotel)}، وحدّد سعر الغرفة أو اعتذر عن الطلب.`, `Continue as ${n(demoHotel)}: set a room price or decline.`)}</p><ActButton className="mt-5 w-full" action={demoAs.bind(null, demoHotel.hotel_id, `/app/inbox/${id}`)}>{t("فتح الوارد في الفندق المستضيف", "Open it at the hosting hotel")}</ActButton>
-            <p className="mt-6 border-t border-line pt-5 text-center text-muted">{t(`أو أكمل كموظف في ${a.hotelName!.ar}`, `Or stay at ${a.hotelName!.en}`)}</p><ActButton variant="secondary" className="mt-4 w-full" action={demoReplies.bind(null, id)}>{t("عرض ردود تجريبية", "Show sample replies")}</ActButton></div></Card>}</div></div>
+          {demoHotel && <Card><CardHead paper="host" title={t("جرّب دور الفندق المستضيف", "Try the hosting hotel's side")} /><div className="px-5 py-6 sm:px-6"><p>{both!.has(demoHotel.hotel_id) ? t(`حسابك يعمل في ${n(demoHotel)} أيضًا. انتقل إليه، ثم حدّد سعر الغرفة أو اعتذر عن الطلب.`, `Your account also works for ${n(demoHotel)}. Go there, then set a room price or decline.`) : t(`انتقل إلى ${n(demoHotel)}، ثم حدّد سعر الغرفة أو اعتذر عن الطلب.`, `Go to ${n(demoHotel)}, then set a room price or decline.`)}</p><ActButton className="mt-5 w-full" action={demoAs.bind(null, demoHotel.hotel_id, `/app/inbox/${id}`)}>{t("فتح الوارد في الفندق المستضيف", "Open it at the hosting hotel")}</ActButton>
+            <p className="mt-6 border-t border-line pt-5 text-center text-muted">{t(`أو ابقَ في ${a.hotelName!.ar}`, `Or stay at ${a.hotelName!.en}`)}</p><ActButton variant="secondary" className="mt-4 w-full" action={demoReplies.bind(null, id)}>{t("عرض ردود تجريبية", "Show sample replies")}</ActButton></div></Card>}</div></div>
       )}
       <Card className="mt-5.5"><details><summary className="fold min-h-15 items-center! px-5 py-3 sm:px-6"><span className="text-[1.1rem] font-bold text-brand">{t("تفاصيل الطلب", "Request details")}</span><span className="text-sm text-muted max-sm:hidden"><Status of="referral" value={r.status} lang={lang} /></span></summary>
         <div className="border-t-[1.5px] border-line-strong"><Facts className="lg:grid-cols-3" items={[

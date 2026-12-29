@@ -5,6 +5,19 @@ export async function signIn(browser: Browser, email: string, password = PASSWOR
   await login(page, email, password);
   return page;
 }
+export const HOTEL_ACCOUNT = "hotel@nuzullink.demo";
+/** The demo's one hotel account, opened at either of its two hotels. */
+export async function hotelDesk(browser: Browser, hotel: "nakheel" | "sidra") {
+  const page = await signIn(browser, HOTEL_ACCOUNT);
+  if (hotel === "sidra") await switchHotel(page, "فندق سدرة السليمانية");
+  return page;
+}
+export async function switchHotel(p: Page, hotel: string) {
+  await p.getByRole("button", { name: "تبديل الفندق" }).filter({ visible: true }).click();
+  await p.getByRole("dialog").getByRole("button", { name: hotel }).click();
+  await expect(p.getByRole("dialog")).toBeHidden();
+  await expect(p.getByRole("banner").getByText(hotel)).toBeVisible();
+}
 export async function login(page: Page, email: string, password = PASSWORD) {
   await page.goto("/login");
   await page.fill("[name=email]", email);
@@ -13,7 +26,7 @@ export async function login(page: Page, email: string, password = PASSWORD) {
   await page.waitForURL(/\/(app|admin)/);
 }
 const btn = (p: Page, name: string | RegExp) => p.getByRole("button", { name });
-/** Creates a referral as Nakheel's receptionist and returns its URL and code. */
+/** Creates a referral from Nakheel and returns its URL and code. */
 export async function refer(p: Page, guest: string) {
   await p.goto("/app/referrals/new");
   await p.fill("[name=guest_phone]", "0551234567");

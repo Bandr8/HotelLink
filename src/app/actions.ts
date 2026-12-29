@@ -59,9 +59,9 @@ const obj = (fd: FormData, lists: string[] = [], bools: string[] = []) => {
 };
 
 // ---------- Session ----------
-async function openSession(who: { email: string; password: string } | { id: string }) {
+async function openSession(who: { email: string; password: string } | { id: string; hotelId?: string }) {
   const d = await getDb(), ip = await clientIp(), ua = (await headers()).get("user-agent");
-  const r = "id" in who ? await auth.startSession(d, who.id, ip, ua) : await auth.login(d, who.email, who.password, ip, ua);
+  const r = "id" in who ? await auth.startSession(d, who.id, ip, ua, who.hotelId) : await auth.login(d, who.email, who.password, ip, ua);
   (await cookies()).set(COOKIE, r.token, { httpOnly: true, sameSite: "lax", secure: (await origin()).startsWith("https"), path: "/", maxAge: auth.SESSION_HOURS * 3600 });
   return r;
 }
@@ -76,12 +76,24 @@ export async function demoLogin(key: string, _fd: FormData) {
     return { ok: true, redirect: (await openSession({ id: u.id })).platform ? "/admin" : "/app" };
   });
 }
-/** Demo only: continue as the other side of the same referral, so one person can show the whole journey. */
+const inApp = (path: string) => /^\/app(\/[\w/-]*)?$/.test(path);
+/** One account can work for several hotels. It sees one of them at a time. */
+export async function hotelSwitch(hotelId: string, path: string, _fd: FormData) {
+  return guard(async () => {
+    const a = await currentActor();
+    if (!a) return { ok: false, redirect: "/login" };
+    await auth.switchHotel(await getDb(), a, hotelId, (await cookies()).get(COOKIE)!.value);
+    return { ok: true, redirect: inApp(path) ? path : "/app" };
+  });
+}
+/** Demo only: continue at the other hotel of the same referral, so one person can show the whole journey. The account stays the same where it works for both. */
 export async function demoAs(hotelId: string, path: string, _fd: FormData) {
   return guard(async () => {
     const u = DEMO() ? await demoDesk(await getDb(), hotelId) : null;
-    if (!u || !/^\/app\/[\w/-]*$/.test(path)) throw new AppError("demo_only", "متاح لفنادق العرض التجريبي فقط.", "Available for the demo hotels only.");
-    await openSession({ id: u.id });
+    if (!u || !inApp(path)) throw new AppError("demo_only", "متاح لفنادق العرض التجريبي فقط.", "Available for the demo hotels only.");
+    const a = await currentActor();
+    if (a && a.userId === u.id) await auth.switchHotel(await getDb(), a, hotelId, (await cookies()).get(COOKIE)!.value);
+    else await openSession({ id: u.id, hotelId });
     return { ok: true, redirect: path };
   });
 }

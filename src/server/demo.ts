@@ -26,15 +26,13 @@ export async function demoPassword(d: Db) {
   return (await d.one("select value from platform_settings where key='demo_password'"))!.value as string;
 }
 export const DEMO_USERS = [
-  { key: "a", email: "reception@nakheel.demo", ar: "أحمد، استقبال فندق نخلة العليا", en: "Ahmed, front desk at Nakhlat Al Olaya", note_ar: "الفندق المحيل", note_en: "Referring hotel" },
-  { key: "b", email: "reception@sidra.demo", ar: "راكان، استقبال فندق سدرة السليمانية", en: "Rakan, front desk at Sidrat As Sulimaniyah", note_ar: "الفندق المستضيف", note_en: "Hosting hotel" },
-  { key: "owner", email: "owner@nakheel.demo", ar: "عبدالعزيز، مالك فندق نخلة العليا", en: "Abdulaziz, owner of Nakhlat Al Olaya", note_ar: "كل صلاحيات الفندق", note_en: "Full hotel access" },
+  { key: "hotel", email: "hotel@nuzullink.demo", ar: "أحمد الزهراني، حساب الفندق", en: "Ahmed Al Zahrani, hotel account", note_ar: "يُحيل ضيوف فندقه ويستقبل ضيوف الفنادق الأخرى", note_en: "Refers guests and hosts other hotels' guests" },
   { key: "admin", email: "admin@nuzullink.demo", ar: "مدير المنصة", en: "Platform administrator", note_ar: "إدارة NuzulLink", note_en: "NuzulLink team" },
 ] as const;
 
 type H = [slug: string, ar: string, en: string, stars: number, cat: string, city: string, hood: string, lat: number, lng: number, price: number, rooms: number, amen: string[], owner: string];
 const HOTELS: H[] = [
-  ["nakheel", "فندق نخلة العليا", "Nakhlat Al Olaya Hotel", 4, "hotel", "riyadh", "ruh-olaya", 24.6978, 46.6852, 470, 64, ["parking", "wifi", "gym", "prayer", "restaurant", "meeting"], "عبدالعزيز السالم"],
+  ["nakheel", "فندق نخلة العليا", "Nakhlat Al Olaya Hotel", 4, "hotel", "riyadh", "ruh-olaya", 24.6978, 46.6852, 470, 64, ["parking", "wifi", "gym", "prayer", "restaurant", "meeting"], "أحمد الزهراني"],
   ["sidra", "فندق سدرة السليمانية", "Sidrat As Sulimaniyah Hotel", 4, "hotel", "riyadh", "ruh-sulaimaniyah", 24.7031, 46.7012, 480, 80, ["parking", "wifi", "pool", "gym", "family_floor", "prayer", "restaurant"], "خالد المطيري"],
   ["suites", "أجنحة النخيل", "An Nakheel Suites", 4, "serviced_apartments", "riyadh", "ruh-wurud", 24.7299, 46.6722, 470, 45, ["parking", "wifi", "family_floor", "kids", "accessible"], "نواف العتيبي"],
   ["wadi", "منتجع وادي الدرعية", "Wadi Diriyah Resort", 5, "resort", "riyadh", "ruh-diriyah", 24.7391, 46.5788, 980, 110, ["parking", "wifi", "pool", "gym", "restaurant", "airport", "meeting", "prayer", "kids"], "فهد الدوسري"],
@@ -60,6 +58,29 @@ function rng(seed: number) {
   };
 }
 
+/**
+ * The journey needs two hotels, and one person shows it. So one account works for both of them, as the owner of each, and moves between them from the header.
+ * Every other demo hotel keeps its own single account.
+ */
+const OLD_ACCOUNTS = ["owner", "reception", "finance", "manager"].flatMap((x) => [`${x}@nakheel.demo`, `${x}@sidra.demo`]);
+async function shareAccount(d: Db, hash: string) {
+  const pair = await d.query("select id from hotels where is_demo and tourism_license in ('DEMO-1000','DEMO-1001') order by tourism_license", []);
+  if (pair.length < 2) return null;
+  const u = await d.one("insert into users(name,email,phone,password_hash) values ('أحمد الزهراني',$1,'0500001000',$2) on conflict (email) do nothing returning id", [DEMO_USERS[0].email, hash]);
+  if (!u) return null;
+  for (const [i, h] of pair.entries()) await d.query("insert into hotel_users(hotel_id,user_id,role_id,created_at) values ($1,$2,'owner',now() - make_interval(secs => $3))", [h.id, u.id, 10 - i]);
+  const old = "select id from users where email = any($1)";
+  await d.query(`update hotel_users set is_active=false where user_id in (${old})`, [OLD_ACCOUNTS]);
+  await d.query(`delete from sessions where user_id in (${old})`, [OLD_ACCOUNTS]);
+  return u.id as string;
+}
+/** A copy filled before the accounts were joined keeps its data and gets the shared account. */
+async function joinAccounts(d: Database) {
+  if (await d.one("select 1 from users where email=$1", [DEMO_USERS[0].email])) return;
+  const hash = await hashPassword(await demoPassword(d));
+  await d.tx((q) => shareAccount(q, hash));
+}
+
 /** Fills an empty database once. On a server, copies of the app that start together wait for the first one to finish. */
 export async function ensureDemo(d: Database) {
   const state = async () => (await d.one("select (select count(*) from users where platform_role is null) n, (select value #>> '{}' from platform_settings where key='demo_seeded') as seeded"))!;
@@ -69,7 +90,7 @@ export async function ensureDemo(d: Database) {
     // Hotel accounts without the finishing mark: an earlier fill was cut short, so start again.
     await (s.n > 0 ? resetDemo(d) : seedDemo(d));
   };
-  if ((await state()).seeded) return;
+  if ((await state()).seeded) return joinAccounts(d);
   if (d.kind === "embedded") return fill();
   await d.tx(async (q) => { await q.query("select pg_advisory_xact_lock(724003)"); await fill(); });
 }
@@ -114,16 +135,8 @@ export async function seedDemo(d: Database) {
   await d.query("delete from notifications"); await d.query("delete from email_outbox");
   await d.query("insert into notifications(permission,type,params,link) values ('admin.hotels','hotel_registered',$1::jsonb,'/admin/verification')", [JSON.stringify({ hotel_ar: PENDING[1], hotel_en: PENDING[2] })]);
 
-  const staff: [string, string, string, string][] = [
-    ["nakheel", "أحمد الزهراني", "reception@nakheel.demo", "receptionist"], ["nakheel", "عبدالله الشمري", "finance@nakheel.demo", "finance"],
-    ["sidra", "فيصل العنزي", "manager@sidra.demo", "manager"], ["sidra", "راكان السبيعي", "reception@sidra.demo", "receptionist"],
-  ];
-  const userOf: Record<string, string> = { ...owners };
-  for (const [slug, name, email, role] of staff) {
-    const u = await d.one("insert into users(name,email,password_hash) values ($1,$2,$3) returning id", [name, email, hash]);
-    await d.query("insert into hotel_users(hotel_id,user_id,role_id) values ($1,$2,$3)", [ids[slug], u.id, role]);
-    if (role !== "finance") userOf[slug] = u.id;
-  }
+  owners.nakheel = owners.sidra = (await shareAccount(d, hash))!;
+  await d.query("delete from users where email = any($1)", [OLD_ACCOUNTS]);
   const slugs = HOTELS.map((h) => h[0]);
   const info = Object.fromEntries(HOTELS.map((h) => [h[0], h]));
   const partnerships: [string, string, string][] = [
@@ -173,7 +186,7 @@ export async function seedDemo(d: Database) {
         const r = await q.one(
           `insert into referral_requests(code,hotel_id,created_by,guest_id,rooms,guests_count,check_in,check_out,room_kind,budget,budget_basis,city_id,neighborhood_id,radius_km,min_stars,status,guest_consent_at,offers_deadline,submitted_at,sent_to_guest_at,closed_at,created_at,updated_at)
            values ($1,$2,$3,$4,$5,$6,$7,$8,'any',$9,'per_room',$10,$11,25,3,$12,$13,$13::timestamptz + interval '6 hours',$13,$13::timestamptz + interval '1 hour',$13::timestamptz + interval '6 hours',$13,$13) returning id`,
-          [number(n), ids[from], userOf[from], g.id, nRooms, nRooms * 2, checkIn, checkOut, 60000, info[from][5], hood.id, outcome === "refunded" ? "cancelled" : outcome, at]);
+          [number(n), ids[from], owners[from], g.id, nRooms, nRooms * 2, checkIn, checkOut, 60000, info[from][5], hood.id, outcome === "refunded" ? "cancelled" : outcome, at]);
         // The main demo pair gets the larger share so both dashboards have a story to tell.
         const winner = from === "nakheel" && rand() < 0.5 ? "sidra" : from === "sidra" && rand() < 0.4 ? "nakheel" : targets[Math.floor(rand() * targets.length)];
         for (const to of targets) {
@@ -188,11 +201,11 @@ export async function seedDemo(d: Database) {
           const terms = termsOf(ag), off = guestDiscount(terms, price, rt.base_price, nRooms, nights), paid = total - off;
           const sp = splitBooking(terms, total, nRooms, nights, 1500, off), won = to === winner && ["booked", "refunded"].includes(outcome);
           const ac = await q.one("insert into availability_confirmations(referral_id,hotel_id,room_type_id,rooms,check_in,check_out,mode,confirmed_by,confirmed_at,valid_until,released_at) values ($1,$2,$3,$4,$5,$6,'held',$7,$8,$9::timestamptz,$10) returning id",
-            [r.id, ids[to], rt.id, nRooms, checkIn, checkOut, userOf[to], at, `${checkOut}T12:00:00+03:00`, won && outcome === "booked" ? null : at]);
+            [r.id, ids[to], rt.id, nRooms, checkIn, checkOut, owners[to], at, `${checkOut}T12:00:00+03:00`, won && outcome === "booked" ? null : at]);
           const o = await q.one(
             `insert into hotel_offers(code,referral_id,hotel_id,recipient_id,room_type_id,availability_id,rooms,nights,price_per_night,total,includes,breakfast,cancel_policy,expires_at,status,shared,agreement_id,terms,commission_amount,platform_fee,created_by,created_at,updated_at,discount_amount,list_price,seen_at)
              values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'{wifi,parking}',$11,'free_until',$12::timestamptz + interval '12 hours',$13,true,$14,$15::jsonb,$16,$17,$18,$12,$12,$19,$20,$12::timestamptz + interval '50 minutes') returning id`,
-            [`OF-D${String(n).padStart(4, "0")}${slugs.indexOf(to)}`, r.id, ids[to], rr.id, rt.id, ac.id, nRooms, nights, price, total, rand() < 0.6 ? "included" : "none", at, won && outcome === "booked" ? "accepted" : outcome === "expired" ? "expired" : "rejected", ag.id, JSON.stringify(terms), sp.commission, sp.fee, userOf[to], off, rt.base_price]);
+            [`OF-D${String(n).padStart(4, "0")}${slugs.indexOf(to)}`, r.id, ids[to], rr.id, rt.id, ac.id, nRooms, nights, price, total, rand() < 0.6 ? "included" : "none", at, won && outcome === "booked" ? "accepted" : outcome === "expired" ? "expired" : "rejected", ag.id, JSON.stringify(terms), sp.commission, sp.fee, owners[to], off, rt.base_price]);
           if (!won) continue;
           const past = checkOut < t, st = outcome === "refunded" ? "refunded" : past ? "completed" : "confirmed";
           const b = await q.one(
@@ -235,7 +248,7 @@ export async function seedDemo(d: Database) {
   // Open requests, so both demo desks start with something on the page.
   // At Sidra: one to answer, one already answered, and one that came too late. At Nakhlat: offers to compare, a guest who is choosing, and a request still waiting.
   const desk = (slug: string): Actor => ({
-    userId: userOf[slug], name: "", email: "", mustChange: false, hotelId: ids[slug], hotelName: { ar: info[slug][1], en: info[slug][2] },
+    userId: owners[slug], name: "", email: "", mustChange: false, hotelId: ids[slug], hotelName: { ar: info[slug][1], en: info[slug][2] },
     hotelStatus: "verified", hotelCode: null, role: "receptionist", platform: false, perms: new Set(["referral.create", "offer.manage"]), ip: null,
   });
   const ask = (slug: string, over: object) => saveReferral(d, desk(slug), {
@@ -295,7 +308,7 @@ export async function demoAnswers(d: Database, a: Actor, referralId: string) {
 }
 /** The account that answers for a fictional hotel in a demo. Never returns one for a hotel that registered itself. */
 export const demoDesk = (d: Database, hotelId: string) => d.one(
-  `select u.email from hotel_users hu join users u on u.id=hu.user_id join hotels h on h.id=hu.hotel_id where hu.hotel_id=$1 and h.is_demo and hu.is_active and u.is_active and hu.role_id in ('receptionist','manager','owner')
+  `select u.id from hotel_users hu join users u on u.id=hu.user_id join hotels h on h.id=hu.hotel_id where hu.hotel_id=$1 and h.is_demo and hu.is_active and u.is_active and hu.role_id in ('receptionist','manager','owner')
    order by array_position(array['receptionist','manager','owner'], hu.role_id) limit 1`, [mustUuid(hotelId)]);
 
 /** Demo mode only: wipes everything and starts again. Real platform accounts, and the key that signs guest links, are put back. */

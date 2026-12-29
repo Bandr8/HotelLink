@@ -1,10 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
-import { btn, confirmDialog, login, offer, openRequest, refer, review, share, signIn } from "./helpers";
-const NAKHEEL = "reception@nakheel.demo", SIDRA = "reception@sidra.demo", ADMIN = "admin@nuzullink.demo";
+import { btn, confirmDialog, HOTEL_ACCOUNT, hotelDesk, login, offer, openRequest, refer, review, share, signIn, switchHotel } from "./helpers";
+const ADMIN = "admin@nuzullink.demo";
 const HOTEL = "فندق سدرة السليمانية", CONFIRM = /^الغرف متاحة/, PAY = /^تأكيد الدفع التجريبي/;
 
 test("the full journey, from a full hotel to a settled commission", async ({ browser }) => {
-  const desk = await signIn(browser, NAKHEEL), sidra = await signIn(browser, SIDRA), admin = await signIn(browser, ADMIN);
+  const desk = await hotelDesk(browser, "nakheel"), sidra = await hotelDesk(browser, "sidra"), admin = await signIn(browser, ADMIN);
   const r = await refer(desk, "عبدالله الحربي");
   await openRequest(sidra, r.code);
   await expect(sidra.locator("body")).not.toContainText("الحربي");
@@ -56,15 +56,47 @@ test("the full journey, from a full hotel to a settled commission", async ({ bro
   await admin.getByRole("dialog").getByLabel(/مرجع التحويل/).fill("E2E-TRF-1");
   await admin.getByRole("dialog").getByRole("button", { name: "تسجيل", exact: true }).click();
   await expect(admin.locator("td", { hasText: "E2E-TRF-1" })).toBeVisible();
-  const owner = await signIn(browser, "owner@nakheel.demo");
+  const owner = await hotelDesk(browser, "nakheel");
   await owner.goto("/app/commissions");
   await expect(owner.locator("main")).toContainText("E2E-TRF-1");
   await admin.goto("/admin/audit?q=" + code);
   await expect(admin.locator("tbody tr").first()).toBeVisible();
 });
 
+test("one account refers the guest and accepts the request, without signing out", async ({ browser }) => {
+  const p = await (await browser.newContext()).newPage();
+  await p.goto("/login");
+  await btn(p, /أحمد الزهراني/).click();
+  await p.waitForURL(/\/app$/);
+  const r = await refer(p, "ضيف الحساب الواحد"), who = p.getByRole("banner");
+  await expect(who.getByText("فندق نخلة العليا")).toBeVisible();
+  await btn(p, "فتح الوارد في الفندق المستضيف").click();
+  await p.waitForURL(/\/app\/inbox\/[0-9a-f-]{36}/);
+  await expect(who.getByText(HOTEL)).toBeVisible();
+  await expect(who.getByText("أحمد الزهراني")).toBeVisible();
+  // The same person still sees only what the hosting hotel may see.
+  await expect(p.locator("main")).not.toContainText("ضيف الحساب الواحد");
+  await offer(p, r.code, "480");
+  await btn(p, /العودة إلى فندق نخلة العليا/).click();
+  await p.waitForURL(/\/app\/referrals\//);
+  const link = await share(p, r.url, HOTEL);
+  await review(p, link, HOTEL, "ضيف الحساب الواحد");
+  await btn(p, PAY).click();
+  await expect(p.getByRole("heading", { name: "حجزك مؤكّد" })).toBeVisible();
+  await btn(p, "العودة إلى الفندق المحيل").click();
+  await p.waitForURL(/\/app\/bookings\//);
+  await btn(p, "فتح الحجز لدى المستضيف").click();
+  await btn(p, "تسجيل الوصول").click();
+  await confirmDialog(p, "تأكيد المغادرة", "نعم، سجّل المغادرة");
+  await btn(p, "العودة إلى الفندق المحيل").click();
+  await expect(who.getByText("فندق نخلة العليا")).toBeVisible();
+  await switchHotel(p, HOTEL);
+  await p.goto(r.url);
+  await expect(p.locator("main")).not.toContainText("ضيف الحساب الواحد");
+});
+
 test("the guest asks for another hotel, waits for its rooms, then cancels and is refunded", async ({ browser }) => {
-  const desk = await signIn(browser, NAKHEEL), sidra = await signIn(browser, SIDRA), suites = await signIn(browser, "owner@suites.demo");
+  const desk = await hotelDesk(browser, "nakheel"), sidra = await hotelDesk(browser, "sidra"), suites = await signIn(browser, "owner@suites.demo");
   const r = await refer(desk, "نواف القحطاني");
   await offer(sidra, r.code, "450", "on_request");
   await offer(suites, r.code, "470");
@@ -96,7 +128,7 @@ test("the guest asks for another hotel, waits for its rooms, then cancels and is
 });
 
 test("the guest compares several offers and books the one they choose", async ({ browser }) => {
-  const desk = await signIn(browser, "reception@nakheel.demo");
+  const desk = await hotelDesk(browser, "nakheel");
   await desk.goto("/app/referrals");
   await desk.locator("a", { hasText: "سعود البقمي" }).or(desk.locator("tr, li", { hasText: "سعود البقمي" }).getByRole("link")).first().click();
   await desk.waitForURL(/referrals\/[0-9a-f-]{36}/);
@@ -134,7 +166,7 @@ test("the guest compares several offers and books the one they choose", async ({
 });
 
 test("the map shows real hotels, filters them and opens one", async ({ browser }) => {
-  const p = await signIn(browser, "reception@nakheel.demo");
+  const p = await hotelDesk(browser, "nakheel");
   await p.goto("/app/map");
   const pins = p.locator(".leaflet-marker-icon > *");
   await expect(pins.first()).toBeVisible();
@@ -180,7 +212,7 @@ test("a hotel registers, is verified, adds a photo and becomes a partner", async
   await p.locator("main li", { hasText: "فندق نخلة العليا" }).getByRole("button", { name: "دعوة للشراكة" }).click();
   await p.getByRole("dialog").getByRole("button", { name: "إرسال الدعوة" }).click();
   await expect(p.getByRole("dialog")).toBeHidden();
-  const owner = await signIn(browser, "owner@nakheel.demo");
+  const owner = await hotelDesk(browser, "nakheel");
   await owner.goto("/app/partners?tab=invites");
   await owner.locator("main li", { hasText: "فندق اختبار الواحة" }).getByRole("button", { name: "قبول" }).click();
   await expect(owner.locator("main li", { hasText: "فندق اختبار الواحة" })).toHaveCount(0);
@@ -189,7 +221,7 @@ test("a hotel registers, is verified, adds a photo and becomes a partner", async
 });
 
 test("a dispute holds the commission until the platform decides", async ({ browser }) => {
-  const owner = await signIn(browser, "owner@nakheel.demo"), admin = await signIn(browser, ADMIN);
+  const owner = await hotelDesk(browser, "nakheel"), admin = await signIn(browser, ADMIN);
   await admin.goto("/admin/disputes");
   await btn(admin, "إصدار قرار").first().click();
   const d = admin.getByRole("dialog");
@@ -205,7 +237,7 @@ test("a dispute holds the commission until the platform decides", async ({ brows
 });
 
 test("the calendar sets a stay and refuses past days", async ({ browser }) => {
-  const p = await signIn(browser, NAKHEEL);
+  const p = await hotelDesk(browser, "nakheel");
   await p.goto("/app/referrals/new");
   await p.fill("[name=nights]", "2");
   await p.getByText("إعدادات متقدمة").click();
@@ -234,7 +266,7 @@ test("agreement terms are checked and applied", async ({ browser }) => {
 });
 
 test("customer and financial data stay with the right people", async ({ browser, request }) => {
-  const desk = await signIn(browser, NAKHEEL);
+  const desk = await hotelDesk(browser, "nakheel");
   const r = await refer(desk, "ضيف سري");
   const stranger = await signIn(browser, "owner@rukn.demo");
   await stranger.goto(r.url);
@@ -242,8 +274,20 @@ test("customer and financial data stay with the right people", async ({ browser,
   expect(await stranger.content()).not.toContain("ضيف سري");
   await stranger.goto("/admin");
   await expect(stranger).not.toHaveURL(/\/admin/);
-  await desk.goto("/app/commissions");
-  await expect(desk).not.toHaveURL(/commissions$/);
+  // A hotel may still add staff. A receptionist signs in with a temporary password, replaces it, and never sees the money.
+  await desk.goto("/app/staff");
+  await btn(desk, "إضافة موظف").click();
+  const add = desk.getByRole("dialog");
+  await add.locator("[name=name]").fill("موظف استقبال"); await add.locator("[name=email]").fill("desk@example.com");
+  await btn(desk, "إضافة").last().click();
+  const temp = await add.locator("code").innerText();
+  const clerk = await signIn(browser, "desk@example.com", temp);
+  await clerk.locator("[name=current]").fill(temp); await clerk.locator("[name=next]").fill("clerk-password-1"); await clerk.locator("[name=again]").fill("clerk-password-1");
+  await btn(clerk, "تغيير كلمة المرور").click();
+  await expect(clerk.getByRole("heading", { name: "لوحة التحكم" })).toBeVisible();
+  await expect(btn(clerk, "تبديل الفندق")).toHaveCount(0);
+  await clerk.goto("/app/commissions");
+  await expect(clerk).not.toHaveURL(/commissions$/);
   const anon = await (await browser.newContext()).newPage();
   await anon.goto("/app/bookings");
   await expect(anon).toHaveURL(/\/login/);
@@ -259,12 +303,12 @@ test("every page fits a phone, in both languages, without errors", async ({ brow
   test.setTimeout(120_000);
   const pages: Record<string, string[]> = {
     "": ["/", "/about", "/how-it-works", "/contact", "/register", "/login", "/demo", "/journey", "/terms", "/privacy"],
-    "owner@nakheel.demo": ["/app", "/app/referrals", "/app/referrals/new", "/app/inbox", "/app/offers", "/app/bookings", "/app/map", "/app/map?city=jeddah", "/app/partners", "/app/commissions", "/app/reports", "/app/profile", "/app/staff", "/app/settings", "/app/notifications"],
+    [HOTEL_ACCOUNT]: ["/app", "/app/referrals", "/app/referrals/new", "/app/inbox", "/app/offers", "/app/bookings", "/app/map", "/app/map?city=jeddah", "/app/partners", "/app/commissions", "/app/reports", "/app/profile", "/app/staff", "/app/settings", "/app/notifications"],
     [ADMIN]: ["/admin", "/admin/verification", "/admin/hotels", "/admin/partnerships", "/admin/referrals", "/admin/bookings", "/admin/bookings?tab=refunds", "/admin/commissions", "/admin/commissions?tab=settle", "/admin/commissions?tab=records", "/admin/commissions?tab=agreements", "/admin/revenue", "/admin/disputes?tab=closed", "/admin/settings", "/admin/settings?tab=roles", "/admin/settings?tab=users", "/admin/settings?tab=messages", "/admin/audit", "/admin/notifications"],
   };
   const issues: string[] = [];
   for (const [who, urls] of Object.entries(pages)) {
-    const ctx = await browser.newContext({ viewport: { width: 375, height: 760 }, isMobile: true });
+    const ctx = await browser.newContext({ viewport: { width: 360, height: 760 }, isMobile: true });
     const p = await ctx.newPage();
     if (who) await login(p, who);
     p.on("pageerror", (e) => issues.push(`${p.url()} ${e.message}`));

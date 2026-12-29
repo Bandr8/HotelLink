@@ -1,11 +1,11 @@
 import { expect, test } from "@playwright/test";
-import { btn, offer, refer, review, share, signIn } from "./helpers";
+import { btn, hotelDesk, offer, refer, review, share, signIn } from "./helpers";
 // The public copy: DEMO_LOCK=1 npx playwright test public-demo
 test.skip(process.env.DEMO_LOCK !== "1", "runs against the locked public demo only");
 const LOCKED = /فالحفظ هنا موقوف/;
 
 test("a visitor can run the journey", async ({ browser }) => {
-  const desk = await signIn(browser, "reception@nakheel.demo"), sidra = await signIn(browser, "reception@sidra.demo");
+  const desk = await hotelDesk(browser, "nakheel"), sidra = await hotelDesk(browser, "sidra");
   const r = await refer(desk, "ضيف زائر");
   await offer(sidra, r.code, "480");
   const g = await (await browser.newContext()).newPage();
@@ -14,7 +14,7 @@ test("a visitor can run the journey", async ({ browser }) => {
   await expect(g.getByRole("heading", { name: "حجزك مؤكّد" })).toBeVisible();
 });
 test("a visitor cannot change what everyone shares", async ({ browser }) => {
-  const owner = await signIn(browser, "owner@nakheel.demo");
+  const owner = await hotelDesk(browser, "nakheel");
   await owner.goto("/app/settings");
   await expect(owner.getByText("نسخة عرض عامة:").first()).toBeVisible();
   await btn(owner, "حفظ الإعدادات").click();

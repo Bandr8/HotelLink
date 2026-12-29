@@ -15,6 +15,7 @@ export const Bell = glyph(<><path d="M4.5 14.5v-5a5.5 5.5 0 0 1 11 0v5M2.5 14.5h
 export const Exit = glyph(<><path d="M11.5 3H4v14h7.5" /><path d="M9 10h8.5m-3-3 3 3-3 3" /></>);
 export const Copy = glyph(<><path d="M7 7h10v10H7z" /><path d="M13 3H3v10" /></>);
 export const External = glyph(<><path d="M8.5 4H3.5v12.5H16v-5" /><path d="M11.5 3.5h5v5m0-5-7 7" /></>);
+export const Swap = glyph(<path d="M3 7h13.5M13 3.5 16.5 7 13 10.5M17 13H3.5M7 9.5 3.5 13 7 16.5" />);
 export const Send = glyph(<path d="M3 10h13.5m-5.5-5.5L16.5 10 11 15.5" />);
 export const ChevronLeft = glyph(<path d="m12.5 4-6 6 6 6" />);
 export const ChevronRight = glyph(<path d="m7.5 4 6 6-6 6" />);
